@@ -136,6 +136,9 @@ export function SpaceView(props: {
     createEditBranchGate({
       branch,
       resolve: (entryId) => ui.resolveEditBranch({ orgId, spaceId, entryId }),
+      isCurrentPage: (entryId) =>
+        entryId === undefined ||
+        location.pathname === `${base}/pages/${encodeURIComponent(entryId)}`,
       switchTo: (name) =>
         navigate(
           withParams(location.pathname, location.search, {

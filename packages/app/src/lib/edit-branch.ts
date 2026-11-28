@@ -29,6 +29,7 @@ export function createEditBranchGate(options: {
   readonly branch: string;
   resolve(entryId: string | undefined): Promise<string | undefined>;
   switchTo(branch: string): void;
+  isCurrentPage?(entryId: string | undefined): boolean;
 }): EditBranchGate {
   interface Visit {
     shown: string;
@@ -80,7 +81,8 @@ export function createEditBranchGate(options: {
       if (
         visit === current &&
         branch === visit.target &&
-        branch !== visit.shown
+        branch !== visit.shown &&
+        options.isCurrentPage?.(entryId) !== false
       ) {
         visit.shown = branch;
         options.switchTo(branch);

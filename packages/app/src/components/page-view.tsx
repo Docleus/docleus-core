@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BlockNode, Entry, SaveState } from "@docleus/sdk";
 import { api } from "../lib/api.ts";
-import type { EditBranchGate } from "../lib/edit-branch.ts";
+import type { EditBranchWriter } from "../lib/edit-branch.ts";
 import { asComponent, useSlot } from "../lib/host.tsx";
 import { withBranch } from "../lib/router.ts";
 import { fireWrite } from "../lib/write.ts";
@@ -116,7 +116,7 @@ export function PageView(props: {
   isEditing: boolean;
   branch: string;
   openBranch(name: string): void;
-  gate: EditBranchGate;
+  gate: EditBranchWriter;
   isNew: boolean;
   onSaveState(state: SaveState): void;
   onRename(title: string): Promise<unknown>;
@@ -132,8 +132,6 @@ export function PageView(props: {
       withBranch(path, branch),
     )),
   }));
-  // The head the next body save is based on.
-  const head = useRef<LoadedHead | undefined>(undefined);
   // Set when a save moved the page to the edit branch: switching the view
   // there keeps the editor, which already holds the saved document.
   const movedTo = useRef<string | undefined>(undefined);
@@ -146,6 +144,13 @@ export function PageView(props: {
       generation: isMoved ? seed.generation : seed.generation + 1,
     });
   }
+  // Late saves keep the head of their original editor generation.
+  const head = useMemo<{ current: LoadedHead | undefined }>(
+    () => ({ current: undefined }),
+    [seed.generation],
+  );
+  const activeHead = useRef(head);
+  activeHead.current = head;
   useEffect(() => {
     if (movedTo.current !== seed.key) movedTo.current = undefined;
   }, [seed]);
@@ -154,7 +159,7 @@ export function PageView(props: {
     if (page.data && head.current?.key !== page.data.key) {
       head.current = { key: page.data.key, head: page.data.head };
     }
-  }, [page.data]);
+  }, [page.data, head]);
 
   const save = useCallback(
     (document: unknown) =>
@@ -165,10 +170,11 @@ export function PageView(props: {
           { base: head.current?.head ?? null, document },
         );
         const savedKey = headKey(target, pageId);
-        if (head.current?.key !== savedKey) movedTo.current = savedKey;
+        if (head.current?.key !== savedKey && activeHead.current === head)
+          movedTo.current = savedKey;
         head.current = { key: savedKey, head: result.head };
       }),
-    [gate, path, pageId],
+    [gate, path, pageId, head],
   );
 
   const editors = useSlot("page.editor");

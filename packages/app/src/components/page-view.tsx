@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { BlockNode, Entry, SaveState } from "@docleus/sdk";
 import { api } from "../lib/api.ts";
 import type { EditBranchWriter } from "../lib/edit-branch.ts";
-import { asComponent, useSlot } from "../lib/host.tsx";
+import { asComponent, useHost, useSlot } from "../lib/host.tsx";
 import { withBranch } from "../lib/router.ts";
-import { fireWrite } from "../lib/write.ts";
+import { ReportedError, fireWrite } from "../lib/write.ts";
 import { useLoad } from "../lib/use-load.ts";
 import { ErrorView } from "./error-view.tsx";
 
@@ -119,10 +119,11 @@ export function PageView(props: {
   gate: EditBranchWriter;
   isNew: boolean;
   onSaveState(state: SaveState): void;
-  onRename(title: string): Promise<unknown>;
+  onRenamed(): void;
   onStopEditing(task: () => Promise<void>): () => void;
 }) {
   const { orgId, spaceId, pageId, branch, openBranch, gate } = props;
+  const { ui } = useHost();
   const path = `/api/orgs/${orgId}/spaces/${spaceId}/pages/${pageId}`;
   const key = headKey(branch, pageId);
   const page = useLoad(key, async () => ({
@@ -176,6 +177,30 @@ export function PageView(props: {
       }),
     [gate, path, pageId, head],
   );
+  const rename = useCallback(
+    (title: string) =>
+      gate
+        .write(pageId, async (target) => {
+          const savedKey = headKey(target, pageId);
+          if (head.current?.key !== savedKey && activeHead.current === head)
+            movedTo.current = savedKey;
+          const result = await api<{ head: string }>(
+            "PATCH",
+            withBranch(path, target),
+            { title },
+          );
+          head.current = { key: savedKey, head: result.head };
+          props.onRenamed();
+        })
+        .catch((error: unknown) => {
+          ui.notify({
+            message:
+              error instanceof Error ? error.message : "The change failed",
+          });
+          throw new ReportedError(error);
+        }),
+    [gate, path, pageId, head, props.onRenamed, ui],
+  );
 
   const editors = useSlot("page.editor");
   const headers = useSlot("page.header");
@@ -209,7 +234,7 @@ export function PageView(props: {
         title={props.title}
         isEditing={props.isEditing && props.canWrite}
         isNew={props.isNew}
-        onRename={props.onRename}
+        onRename={rename}
       />
       <div className="body">
         {Editor ? (

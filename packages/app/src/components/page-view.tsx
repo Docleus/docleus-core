@@ -48,7 +48,7 @@ function Title(props: {
   onStopEditing(task: () => Promise<void>): () => void;
 }) {
   const element = useRef<HTMLHeadingElement>(null);
-  const shown = useRef(props.title);
+  const shown = useRef<string | undefined>(undefined);
   const rename = useRef(props.onRename);
   rename.current = props.onRename;
   const pending = useRef<Promise<void>>(Promise.resolve());
@@ -69,7 +69,12 @@ function Title(props: {
   useEffect(() => {
     const heading = element.current;
     if (!heading) return;
-    if (document.activeElement !== heading || !props.isEditing) {
+    if (
+      !props.isEditing ||
+      shown.current === undefined ||
+      (document.activeElement !== heading &&
+        heading.textContent === shown.current)
+    ) {
       heading.textContent = props.title;
       shown.current = props.title;
     }

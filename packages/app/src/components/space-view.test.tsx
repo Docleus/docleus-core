@@ -195,6 +195,60 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it("retains a newer title draft when an earlier save refreshes the page", async () => {
+    visit(`/orgs/o1/spaces/s1/pages/p1?${CR}`);
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let writes = 0;
+    let stored = "Intro";
+    dom.route("GET", `${SPACE}?${CR}`, () => ({
+      body: {
+        space: { id: "s1", orgId: "o1", slug: "s", name: "Guide" },
+        branch: branch("cr/1", "r1"),
+        head: "r1",
+        pages: [{ id: "p1", title: stored, parent: null, order: 1 }],
+        canWrite: true,
+      },
+    }));
+    dom.route("PATCH", `${PAGE}?${CR}`, async (call) => {
+      writes += 1;
+      if (writes === 1) await pending;
+      if (writes === 2)
+        return {
+          status: 503,
+          body: { code: "service/busy", message: "Rename failed" },
+        };
+      stored = (call.body as { title: string }).title;
+      return { body: { head: `r${writes + 1}` } };
+    });
+    await renderApp();
+    const title = await dom.waitFor(() =>
+      dom.container.querySelector<HTMLElement>("h1.title"),
+    );
+    const enter = async (text: string) =>
+      act(async () => {
+        title.textContent = text;
+        title.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+    await enter("First title");
+    await dom.waitFor(() => writes === 1);
+    await enter("Keep the newer title");
+    await act(async () => release());
+    await dom.waitFor(() => writes === 2);
+    await dom.waitFor(() =>
+      document.body.textContent?.includes("Rename failed"),
+    );
+    expect(stored).toBe("First title");
+    expect(title.textContent).toBe("Keep the newer title");
+    await clickButton("Done");
+    await dom.waitFor(() => currentPath() === "/orgs/o1/spaces/s1/pages/p1");
+    expect(stored).toBe("Keep the newer title");
+  });
+
   it("keeps queued title text when its page is unmounted during a pending save", async () => {
     visit(`/orgs/o1/spaces/s1/pages/p1?${CR}`);
     let release = () => {};

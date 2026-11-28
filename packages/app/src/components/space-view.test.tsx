@@ -197,6 +197,34 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it("retains the current editor when renaming another page through the tree", async () => {
+    visit("/orgs/o1/spaces/s1/pages/p2?edit=1");
+    for (const suffix of ["", `?${CR}`])
+      dom.route("GET", `${SPACE}/pages/p2${suffix}`, () => ({
+        body: {
+          head: "r1",
+          page: {
+            id: "p2",
+            type: "page",
+            title: "Usage",
+            order: 2,
+            fields: {},
+            body: body("Usage"),
+          },
+        },
+      }));
+    dom.route("PATCH", `${PAGE}?${CR}`, () => ({ body: { head: "r2" } }));
+    await renderApp();
+    ui.registerEditBranch(async () => "cr/1");
+    const input = await dom.waitFor(() => dom.field("Local editor draft"));
+    await dom.type(input, "Keep this page input");
+    const mount = output("Editor mount");
+    await renameFromMenu("Intro", "Renamed intro");
+    await dom.waitFor(() => output("Editor branch") === "cr/1");
+    expect(output("Editor mount")).toBe(mount);
+    expect(dom.field("Local editor draft")?.value).toBe("Keep this page input");
+  });
+
   it.each([false, true])(
     "retains another page's pending input after an earlier title save (failure: %s)",
     async (hasFailure) => {

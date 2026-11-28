@@ -117,6 +117,7 @@ export function PageView(props: {
   branch: string;
   openBranch(name: string): void;
   gate: EditBranchWriter;
+  automaticBranch?: string;
   isNew: boolean;
   onSaveState(state: SaveState): void;
   onRenamed(): void;
@@ -138,6 +139,8 @@ export function PageView(props: {
   const movedTo = useRef<string | undefined>(undefined);
 
   const [seed, setSeed] = useState<Seed>({ key, generation: 0 });
+  if (seed.key !== key && props.automaticBranch === branch)
+    movedTo.current = key;
   const isMoved = movedTo.current === key;
   if (seed.key !== key) {
     setSeed({

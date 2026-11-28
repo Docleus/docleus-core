@@ -131,31 +131,36 @@ export function SpaceView(props: {
   const panels = useSlot("space.panel");
   const sidebar = useSlot("sidebar");
   const spaceMenu = useLayer();
+  const automaticBranch = useRef<string | undefined>(undefined);
+  const editing = useRef(false);
 
   const [gate] = useState(() =>
     createEditBranchGate({
       branch,
       resolve: (entryId) => ui.resolveEditBranch({ orgId, spaceId, entryId }),
-      isCurrentPage: (entryId) =>
-        entryId === undefined ||
-        location.pathname === `${base}/pages/${encodeURIComponent(entryId)}`,
-      switchTo: (name) =>
+      switchTo: (name) => {
+        if (editing.current) automaticBranch.current = name;
         navigate(
           withParams(location.pathname, location.search, {
             branch: name === MAIN_BRANCH ? null : name,
             edit: null,
           }),
           { replace: true },
-        ),
+        );
+      },
     }),
   );
-  const writer = useMemo(() => gate.bind(branch), [gate, branch]);
+  const writer = useMemo(() => gate.bind(branch), [gate, branch, props.pageId]);
+  useEffect(() => {
+    automaticBranch.current = undefined;
+  }, [branch]);
   // Resolvers of plugins enabled during the visit get their turn.
   useEffect(() => gate.forget(), [gate, uiVersion]);
 
   const canWrite = space.data?.canWrite ?? false;
   const isEditing =
     canWrite && (branch !== MAIN_BRANCH || params.get("edit") === "1");
+  editing.current = isEditing;
   useEffect(() => {
     if (!isEditing) setPageSave(undefined);
   }, [isEditing]);
@@ -636,6 +641,7 @@ export function SpaceView(props: {
         branch={branch}
         openBranch={openBranch}
         gate={writer}
+        automaticBranch={automaticBranch.current}
         isNew={params.get("new") === "1"}
         onSaveState={onSaveState}
         onStopEditing={onStopEditing}

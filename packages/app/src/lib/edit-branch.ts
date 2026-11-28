@@ -17,7 +17,7 @@ export interface EditBranchWriter {
 
 /** Coordinates branch resolution and navigation for the current space. */
 export interface EditBranchGate extends EditBranchWriter {
-  /** Captures the current visit so queued writes retain their branch after navigation. */
+  /** Captures a page binding so queued writes retain their branch and only the active binding navigates. */
   bind(branch: string): EditBranchWriter;
   /** Tells the gate the branch the view now shows. */
   setShown(branch: string): void;
@@ -29,7 +29,6 @@ export function createEditBranchGate(options: {
   readonly branch: string;
   resolve(entryId: string | undefined): Promise<string | undefined>;
   switchTo(branch: string): void;
-  isCurrentPage?(entryId: string | undefined): boolean;
 }): EditBranchGate {
   interface Visit {
     shown: string;
@@ -42,6 +41,7 @@ export function createEditBranchGate(options: {
     target: options.branch,
     isSettledOnMain: false,
   };
+  let activeWriter: EditBranchWriter | undefined;
 
   async function targetFor(
     visit: Visit,
@@ -71,6 +71,7 @@ export function createEditBranchGate(options: {
 
   async function write<T>(
     visit: Visit,
+    writer: EditBranchWriter | undefined,
     entryId: string | undefined,
     action: (branch: string) => Promise<T>,
   ): Promise<T> {
@@ -82,7 +83,7 @@ export function createEditBranchGate(options: {
         visit === current &&
         branch === visit.target &&
         branch !== visit.shown &&
-        options.isCurrentPage?.(entryId) !== false
+        writer === activeWriter
       ) {
         visit.shown = branch;
         options.switchTo(branch);
@@ -96,11 +97,15 @@ export function createEditBranchGate(options: {
   }
 
   return {
-    write: (entryId, action) => write(current, entryId, action),
+    write: (entryId, action) => write(current, activeWriter, entryId, action),
     bind(branch) {
       setShown(branch);
       const visit = current;
-      return { write: (entryId, action) => write(visit, entryId, action) };
+      const writer: EditBranchWriter = {
+        write: (entryId, action) => write(visit, writer, entryId, action),
+      };
+      activeWriter = writer;
+      return writer;
     },
     setShown,
     forget() {

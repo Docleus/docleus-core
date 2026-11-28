@@ -316,6 +316,8 @@ function readsBackAsParagraph(
 
 function printOptions(codecs: readonly MarkdownCodec[]): ToMarkdownOptions {
   return {
+    // Rule markers must not force adjacent lists to choose the same bullet.
+    rule: "_",
     extensions: [
       directiveToMarkdown(),
       labelsAsPhrasing(),

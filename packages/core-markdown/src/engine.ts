@@ -27,6 +27,7 @@ import {
   gfmStrikethroughToMarkdown,
 } from "mdast-util-gfm-strikethrough";
 import {
+  defaultHandlers,
   toMarkdown,
   type Options as ToMarkdownOptions,
 } from "mdast-util-to-markdown";
@@ -316,8 +317,18 @@ function readsBackAsParagraph(
 
 function printOptions(codecs: readonly MarkdownCodec[]): ToMarkdownOptions {
   return {
-    // Rule markers must not force adjacent lists to choose the same bullet.
-    rule: "_",
+    handlers: {
+      list(node, parent, state, info) {
+        const rule = state.options.rule;
+        // Rule markers must not force adjacent lists to choose the same bullet.
+        state.options.rule = "_";
+        try {
+          return defaultHandlers.list(node, parent, state, info);
+        } finally {
+          state.options.rule = rule;
+        }
+      },
+    },
     extensions: [
       directiveToMarkdown(),
       labelsAsPhrasing(),

@@ -268,7 +268,7 @@ Generated `SUMMARY.md` links encode each path segment so filenames containing fr
 
 Adjacent lists retain separate boundaries when an imported list starts with an empty item.
 
-Canonical thematic breaks use underscore markers so adjacent nested lists can retain distinct bullets when their items start with a thematic break.
+Canonical thematic breaks inside lists use underscore markers so adjacent nested lists can retain distinct bullets when their items start with a thematic break.
 
 GitBook import uses CommonMark code-block boundaries before interpreting tags. Literal tags in fenced, indented and nested code examples remain unchanged.
 

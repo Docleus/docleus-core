@@ -197,6 +197,107 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it("retains the current editor when renaming another page through the tree", async () => {
+    visit("/orgs/o1/spaces/s1/pages/p2?edit=1");
+    for (const suffix of ["", `?${CR}`])
+      dom.route("GET", `${SPACE}/pages/p2${suffix}`, () => ({
+        body: {
+          head: "r1",
+          page: {
+            id: "p2",
+            type: "page",
+            title: "Usage",
+            order: 2,
+            fields: {},
+            body: body("Usage"),
+          },
+        },
+      }));
+    dom.route("PATCH", `${PAGE}?${CR}`, () => ({ body: { head: "r2" } }));
+    await renderApp();
+    ui.registerEditBranch(async () => "cr/1");
+    const input = await dom.waitFor(() => dom.field("Local editor draft"));
+    await dom.type(input, "Keep this page input");
+    const mount = output("Editor mount");
+    await renameFromMenu("Intro", "Renamed intro");
+    await dom.waitFor(() => output("Editor branch") === "cr/1");
+    expect(output("Editor mount")).toBe(mount);
+    expect(dom.field("Local editor draft")?.value).toBe("Keep this page input");
+  });
+
+  it.each([false, true])(
+    "retains another page's pending input after an earlier title save (failure: %s)",
+    async (hasFailure) => {
+      visit("/orgs/o1/spaces/s1/pages/p1?edit=1");
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      dom.route("PATCH", `${PAGE}?${CR}`, async () => {
+        await pending;
+        return hasFailure
+          ? {
+              status: 503,
+              body: { code: "service/busy", message: "Rename failed" },
+            }
+          : { body: { head: "r2" } };
+      });
+      for (const suffix of ["", `?${CR}`])
+        dom.route("GET", `${SPACE}/pages/p2${suffix}`, () => ({
+          body: {
+            head: "r1",
+            page: {
+              id: "p2",
+              type: "page",
+              title: "Usage",
+              order: 2,
+              fields: {},
+              body: body("Usage"),
+            },
+          },
+        }));
+      await renderApp();
+      ui.registerEditBranch(async () => "cr/1");
+      const title = await dom.waitFor(() =>
+        dom.container.querySelector<HTMLElement>("h1.title"),
+      );
+      await act(async () => {
+        title.textContent = "First title";
+        title.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      await dom.waitFor(() => callsTo("PATCH").length === 1);
+      const next = await dom.waitFor(() =>
+        dom.container.querySelector<HTMLAnchorElement>('a[href$="/pages/p2"]'),
+      );
+      await dom.click(next);
+      await dom.waitFor(
+        () => dom.container.querySelector("h1.title")?.textContent === "Usage",
+      );
+      await clickButton("Edit");
+      const draft = await dom.waitFor(() => dom.field("Local editor draft"));
+      await dom.type(draft, "Keep second page input");
+      const mount = output("Editor mount");
+      await act(async () => release());
+      expect(currentPath()).toBe("/orgs/o1/spaces/s1/pages/p2?edit=1");
+      expect(output("Editor branch")).toBe("main");
+      expect(output("Editor mount")).toBe(mount);
+      expect(dom.field("Local editor draft")?.value).toBe(
+        "Keep second page input",
+      );
+      dom.route("PUT", `${SPACE}/pages/p2/body?${CR}`, () => ({
+        body: { head: "r3" },
+      }));
+      await clickButton("Save one");
+      await dom.waitFor(() => output("Editor branch") === "cr/1");
+      expect(output("Editor mount")).toBe(mount);
+      expect(dom.field("Local editor draft")?.value).toBe(
+        "Keep second page input",
+      );
+    },
+  );
+
   it.each([false, true])(
     "retains title and body input when the first title write moves branches (failure: %s)",
     async (hasFailure) => {

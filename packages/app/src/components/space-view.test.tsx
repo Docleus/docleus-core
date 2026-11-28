@@ -1,4 +1,4 @@
-import { act, useEffect, useState } from "react";
+import { act, useEffect, useRef, useState } from "react";
 import { Context, type BlockNode, type PageEditorProps } from "@docleus/sdk";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HostContext, type Host } from "../lib/host.tsx";
@@ -56,6 +56,7 @@ let mounts: number;
 /** Records what the host passes and saves on demand. */
 function TestEditor(props: PageEditorProps) {
   const [isMounted] = useState(() => ++mounts);
+  const draft = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState("");
   const save = (text: string) => {
     props.save({ text }).then(
@@ -69,6 +70,7 @@ function TestEditor(props: PageEditorProps) {
       <output aria-label="Editor branch">{props.branch}</output>
       <output aria-label="Editor mount">{isMounted}</output>
       <output aria-label="Save status">{status}</output>
+      <input ref={draft} aria-label="Local editor draft" />
       <button type="button" onClick={() => save("one")}>
         Save one
       </button>
@@ -195,6 +197,47 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it.each([false, true])(
+    "retains title and body input when the first title write moves branches (failure: %s)",
+    async (hasFailure) => {
+      visit("/orgs/o1/spaces/s1/pages/p1?edit=1");
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      dom.route("PATCH", `${PAGE}?${CR}`, async () => {
+        await pending;
+        return hasFailure
+          ? {
+              status: 503,
+              body: { code: "service/busy", message: "Rename failed" },
+            }
+          : { body: { head: "r2" } };
+      });
+      await renderApp();
+      ui.registerEditBranch(async () => "cr/1");
+      const title = await dom.waitFor(() =>
+        dom.container.querySelector<HTMLElement>("h1.title"),
+      );
+      await act(async () => {
+        title.textContent = "Keep this title";
+        title.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      await dom.waitFor(() => callsTo("PATCH").length === 1);
+      const input = await dom.waitFor(() => dom.field("Local editor draft"));
+      await dom.type(input, "Keep this body");
+      await act(async () => release());
+      await dom.waitFor(() => output("Editor branch") === "cr/1");
+      expect(output("Editor mount")).toBe("1");
+      expect(dom.field("Local editor draft")?.value).toBe("Keep this body");
+      expect(dom.container.querySelector("h1.title")?.textContent).toBe(
+        "Keep this title",
+      );
+    },
+  );
+
   it.each(["main", "cr/1"])(
     "keeps late body saves from %s from replacing another branch's base and editor",
     async (source) => {

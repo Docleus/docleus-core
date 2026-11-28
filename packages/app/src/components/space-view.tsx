@@ -636,13 +636,7 @@ export function SpaceView(props: {
         isNew={params.get("new") === "1"}
         onSaveState={onSaveState}
         onStopEditing={onStopEditing}
-        onRename={(title) =>
-          write(current.id, (target) =>
-            api("PATCH", withBranch(`${apiBase}/pages/${current.id}`, target), {
-              title,
-            }),
-          )
-        }
+        onRenamed={refresh}
       />
     );
   } else {

@@ -146,7 +146,7 @@ export function SpaceView(props: {
         ),
     }),
   );
-  useEffect(() => gate.setShown(branch), [gate, branch]);
+  const writer = useMemo(() => gate.bind(branch), [gate, branch]);
   // Resolvers of plugins enabled during the visit get their turn.
   useEffect(() => gate.forget(), [gate, uiVersion]);
 
@@ -166,7 +166,7 @@ export function SpaceView(props: {
   const write: TreeWrite = useCallback(
     async (entryId, action) => {
       try {
-        const result = await gate.write(entryId, action);
+        const result = await writer.write(entryId, action);
         refresh();
         return result;
       } catch (error) {
@@ -176,7 +176,7 @@ export function SpaceView(props: {
         throw new ReportedError(error);
       }
     },
-    [gate, refresh, ui],
+    [writer, refresh, ui],
   );
   const pageHref = (id: string, target = branch) =>
     withBranch(`${base}/pages/${id}`, target);
@@ -632,7 +632,7 @@ export function SpaceView(props: {
         isEditing={isEditing}
         branch={branch}
         openBranch={openBranch}
-        gate={gate}
+        gate={writer}
         isNew={params.get("new") === "1"}
         onSaveState={onSaveState}
         onStopEditing={onStopEditing}

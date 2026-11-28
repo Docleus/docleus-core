@@ -195,6 +195,102 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it.each(["main", "cr/1"])(
+    "keeps late body saves from %s from replacing another branch's base and editor",
+    async (source) => {
+      visit(`/orgs/o1/spaces/s1/pages/p1?${source === "main" ? "edit=1" : CR}`);
+      routeSpace("other", "branch=other", "other-head");
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      dom.route("PUT", `${PAGE}/body?${CR}`, async () => {
+        await pending;
+        return { body: { head: "r2" } };
+      });
+      const bases: unknown[] = [];
+      dom.route("PUT", `${PAGE}/body?branch=other`, (call) => {
+        bases.push((call.body as { base: unknown }).base);
+        return { body: { head: "other-next" } };
+      });
+      await renderApp();
+      ui.registerEditBranch(async () => "cr/1");
+      ui.registerSlot("page.header", {
+        id: "switch",
+        component: (props) => (
+          <>
+            <button type="button" onClick={() => props.openBranch("other")}>
+              Other branch
+            </button>
+            <button type="button" onClick={() => props.openBranch("cr/1")}>
+              Original branch
+            </button>
+          </>
+        ),
+      });
+      await clickButton("Save one");
+      await dom.waitFor(() => callsTo("PUT").length === 1);
+      await clickButton("Other branch");
+      await dom.waitFor(() => output("Editor branch") === "other");
+      expect(output("Editor mount")).toBe("2");
+      await act(async () => release());
+      await clickButton("Save two");
+      await dom.waitFor(() => output("Save status") === "saved two");
+      expect(bases).toEqual(["other-head"]);
+      await clickButton("Original branch");
+      await dom.waitFor(() => output("Editor branch") === "cr/1");
+      expect(output("Editor mount")).toBe("3");
+    },
+  );
+
+  it.each(["main", "cr/1"])(
+    "keeps queued title writes from %s on their original branch after navigation",
+    async (source) => {
+      visit(`/orgs/o1/spaces/s1/pages/p1?${source === "main" ? "edit=1" : CR}`);
+      routeSpace("other", "branch=other", "r1");
+      let release = () => {};
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let writes = 0;
+      dom.route("PATCH", `${PAGE}?${CR}`, async () => {
+        if (++writes === 1) await pending;
+        return { body: { head: "r2" } };
+      });
+      dom.route("PATCH", `${PAGE}?branch=other`, () => ({
+        body: { head: "r3" },
+      }));
+      await renderApp();
+      ui.registerEditBranch(async () => "cr/1");
+      ui.registerSlot("page.header", {
+        id: "switch",
+        component: (props) => (
+          <button type="button" onClick={() => props.openBranch("other")}>
+            Switch branch
+          </button>
+        ),
+      });
+      const title = await dom.waitFor(() =>
+        dom.container.querySelector<HTMLElement>("h1.title"),
+      );
+      const enter = async (text: string) =>
+        act(async () => {
+          title.textContent = text;
+          title.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+          );
+        });
+      await enter("First");
+      await dom.waitFor(() => writes === 1);
+      await enter("Queued");
+      await clickButton("Switch branch");
+      await dom.waitFor(() => output("Editor branch") === "other");
+      await act(async () => release());
+      await dom.waitFor(() => callsTo("PATCH").length === 2);
+      expect(callsTo("PATCH")).toEqual([`${PAGE}?${CR}`, `${PAGE}?${CR}`]);
+    },
+  );
+
   it("retains a newer title draft when an earlier save refreshes the page", async () => {
     visit(`/orgs/o1/spaces/s1/pages/p1?${CR}`);
     let release = () => {};

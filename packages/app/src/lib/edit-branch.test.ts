@@ -12,6 +12,24 @@ function deferred<T>() {
 }
 
 describe("createEditBranchGate", () => {
+  it("retains a captured resolution after navigation without switching back", async () => {
+    const chosen = deferred<string | undefined>();
+    const switchTo = vi.fn();
+    const gate = createEditBranchGate({
+      branch: "main",
+      resolve: () => chosen.promise,
+      switchTo,
+    });
+    const original = gate.bind("main");
+    const first = original.write("p1", async (branch) => branch);
+    const current = gate.bind("other");
+    chosen.resolve("cr/1");
+    expect(await first).toBe("cr/1");
+    expect(await original.write("p1", async (branch) => branch)).toBe("cr/1");
+    expect(await current.write("p1", async (branch) => branch)).toBe("other");
+    expect(switchTo).not.toHaveBeenCalled();
+  });
+
   it("shares one resolution between concurrent writes and switches once", async () => {
     const chosen = deferred<string | undefined>();
     const resolve = vi.fn(() => chosen.promise);

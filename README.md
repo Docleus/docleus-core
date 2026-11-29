@@ -187,7 +187,7 @@ Failed sign-ins are counted in the database, per account and address, so every w
 
 `ctx.http.upgrade(path, handler, options)` registers a WebSocket upgrade handler with the same authentication, cross-site check (upgrades count as unsafe), `authorize` and `public` options as routes; a refusal is written to the socket as a bare HTTP status. Site domains never upgrade. `ctx.editor.registerCollaboration(provider)` lets a plugin turn a page into a shared editing session; the first provider that returns a session wins, and the editor sends an `EditorSchemaDescription` so the server needs no ProseMirror schema. `docleus-plugin-collab` provides it with Hocuspocus on `/api/collab`.
 
-Only a directory import's root `SUMMARY.md` is reserved for navigation. Nested files with that name remain ordinary pages and survive export and reimport.
+Only a directory import's root `SUMMARY.md` is reserved for navigation. Nested files with that name remain ordinary pages and survive export and reimport. Page titles fall back to the first parsed Markdown heading, preserving literal hashes and ignoring fenced code and frontmatter.
 
 ## Branches and merge
 

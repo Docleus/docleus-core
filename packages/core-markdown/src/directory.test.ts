@@ -94,6 +94,25 @@ describe("importDirectory with SUMMARY.md", () => {
 });
 
 describe("importDirectory without SUMMARY.md", () => {
+  it.each([
+    ["```sh\n# Shell comment\n```\n\n# Installation\n", "Installation"],
+    [
+      "---\nexample: |\n  # Frontmatter text\n---\n# Installation\n",
+      "Installation",
+    ],
+    ["# C#\n", "C#"],
+    ["# Guide ###\n", "Guide"],
+    ["Installation\n============\n", "Installation"],
+    [
+      "# **Use** `C#` and [links](https://example.test) &amp; text\n",
+      "Use C# and links & text",
+    ],
+  ])("derives the title from a parsed heading in %j", (source, title) => {
+    expect(
+      markdown.importDirectory({ "guide.md": source }).entries[0]?.title,
+    ).toBe(title);
+  });
+
   it("nests files under their subdirectory's README and orders by frontmatter, then README, then name", () => {
     const result = markdown.importDirectory({
       "README.md": "Home.\n",

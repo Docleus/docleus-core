@@ -8,7 +8,7 @@ import {
 import type { List, ListItem, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { YAML_PRINT_OPTIONS } from "./frontmatter.ts";
+import { YAML_PRINT_OPTIONS, splitFrontmatter } from "./frontmatter.ts";
 
 export const SUMMARY_FILE = "SUMMARY.md";
 export const CONFIG_FILE = ".docleus.yaml";
@@ -126,7 +126,9 @@ function titleFromFile(path: string): string {
 }
 
 function firstHeading(markdown: string): string | undefined {
-  return /^#{1,6}[ \t]+(.+?)[ \t#]*$/m.exec(markdown)?.[1];
+  const tree = fromMarkdown(splitFrontmatter(markdown).body);
+  const heading = tree.children.find((node) => node.type === "heading");
+  return heading && textOf(heading);
 }
 
 function orderOf(document: MarkdownDocument): number | undefined {

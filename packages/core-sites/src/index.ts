@@ -1,5 +1,6 @@
 import {
   DocleusError,
+  SITE_DELETED,
   SITE_PUBLISHED,
   type Context,
   type Publication,
@@ -172,6 +173,12 @@ export function createSitesService(
   async function removeSite(id: string): Promise<void> {
     await ctx.storage.transaction(async (trx) => {
       const t = trx as unknown as Kysely<SitesSchema>;
+      const site = await t
+        .selectFrom("sites")
+        .select("id")
+        .where("id", "=", id)
+        .executeTakeFirst();
+      if (!site) return;
       await t.updateTable("sites").set({ id }).where("id", "=", id).execute();
       await t.deleteFrom("site_active").where("site_id", "=", id).execute();
       await t
@@ -179,6 +186,7 @@ export function createSitesService(
         .where("site_id", "=", id)
         .execute();
       await t.deleteFrom("sites").where("id", "=", id).execute();
+      await ctx.content.append(SITE_DELETED, { siteId: id });
     });
   }
 

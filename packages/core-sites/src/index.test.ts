@@ -126,6 +126,34 @@ async function freshSites(
 
 runConformanceSuite(sitesConformanceSuite, () => freshSites());
 
+describe("durable site deletion", () => {
+  it.each(["site", "space", "org"])(
+    "records deletion through %s exactly once",
+    async (target) => {
+      const harness = await freshSites();
+      const { org, site, spaces } = await seed(harness, {
+        docs: { home: page("Home", 0) },
+      });
+      if (target === "site") await harness.sites.remove(site.id);
+      else if (target === "org") await harness.content.deleteOrg(org.id);
+      else await harness.content.deleteSpace(spaces[0]!.spaceId);
+      await harness.content.catchUp("@docleus/core-sites/active");
+      const removed = (await harness.content.readLog()).filter(
+        (entry) => entry.type === "site/deleted",
+      );
+      expect(removed.map((entry) => entry.payload)).toEqual([
+        { siteId: site.id },
+      ]);
+      await harness.content.rebuild("@docleus/core-sites/active");
+      expect(
+        (await harness.content.readLog()).filter(
+          (entry) => entry.type === "site/deleted",
+        ),
+      ).toHaveLength(1);
+    },
+  );
+});
+
 afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(

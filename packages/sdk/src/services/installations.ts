@@ -29,6 +29,8 @@ export interface InstallationsService {
    * plugin counts as enabled. A plugin that is not installed is never enabled.
    */
   isEnabled(plugin: string, scope: Scope): Promise<boolean>;
+  /** The override stored at exactly this scope, or undefined when it inherits. Instance scope has no overrides. */
+  getEnabled(plugin: string, scope: Scope): Promise<boolean | undefined>;
   /** `settings: undefined` clears them at this scope. Throws at instance scope or when the plugin is not installed. */
   setSettings(plugin: string, scope: Scope, settings: unknown): Promise<void>;
   /** The settings of the nearest scope that defines them, searching space, then org. */

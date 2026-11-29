@@ -105,6 +105,27 @@ export const installationsConformanceSuite =
       },
     },
     {
+      name: "stored enablement distinguishes an override from inheritance",
+      async check(installations) {
+        await installations.install(PLUGIN);
+        await installations.setEnabled(PLUGIN, ORG_A, true);
+        expect(
+          await installations.getEnabled(PLUGIN, SPACE_A1),
+        ).toBeUndefined();
+        await installations.setEnabled(PLUGIN, SPACE_A1, true);
+        expect(await installations.getEnabled(PLUGIN, SPACE_A1)).toBe(true);
+        await installations.setEnabled(PLUGIN, SPACE_A1, false);
+        expect(await installations.getEnabled(PLUGIN, SPACE_A1)).toBe(false);
+        await installations.setEnabled(PLUGIN, SPACE_A1, undefined);
+        expect(
+          await installations.getEnabled(PLUGIN, SPACE_A1),
+        ).toBeUndefined();
+        expect(
+          await installations.getEnabled(PLUGIN, INSTANCE),
+        ).toBeUndefined();
+      },
+    },
+    {
       name: "a dispatch scope allows enabled and uninstalled plugins and blocks disabled ones",
       async check(installations) {
         await installations.install(PLUGIN);

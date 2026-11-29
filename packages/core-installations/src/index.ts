@@ -144,6 +144,17 @@ export function createInstallationsService(ctx: Context): InstallationsService {
     async isEnabled(plugin, scope) {
       return (await loadEnablement(scope)).get(plugin) ?? false;
     },
+    async getEnabled(plugin, scope) {
+      await ready;
+      if (scope.kind === "instance") return undefined;
+      const row = await db
+        .selectFrom("plugin_enablement")
+        .select("enabled")
+        .where("plugin", "=", plugin)
+        .where("scope_key", "=", scopeKey(scope))
+        .executeTakeFirst();
+      return row === undefined ? undefined : row.enabled === 1;
+    },
     async setSettings(plugin, scope, settings) {
       assertNotInstance(scope, "setSettings");
       const key = scopeKey(scope);

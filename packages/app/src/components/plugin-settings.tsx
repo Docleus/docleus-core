@@ -9,6 +9,7 @@ interface PluginRow {
   readonly hasEditor: boolean;
   readonly enabled: boolean;
   readonly inherited?: boolean;
+  readonly override?: boolean | null;
 }
 
 function apiBaseOf(scope: Scope): string | undefined {
@@ -54,7 +55,7 @@ export function PluginSettings(props: { scope: Scope; onChange?(): void }) {
                   : (["on", "off"] as const)
                 ).map((choice) => {
                   const current =
-                    isSpace && plugin.enabled === plugin.inherited
+                    isSpace && plugin.override == null
                       ? "inherit"
                       : plugin.enabled
                         ? "on"

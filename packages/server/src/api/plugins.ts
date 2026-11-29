@@ -42,6 +42,7 @@ export function registerPluginApi(
         enabled: await ctx.installations.isEnabled(name, scope),
         ...(parent && {
           inherited: await ctx.installations.isEnabled(name, parent),
+          override: (await ctx.installations.getEnabled(name, scope)) ?? null,
         }),
       });
     }

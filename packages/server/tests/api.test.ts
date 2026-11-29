@@ -597,6 +597,7 @@ describe("instance API", () => {
         hasEditor: true,
         enabled: false,
         inherited: true,
+        override: false,
       },
     ]);
     expect(await api.json("GET", `${space}/frontend`)).toEqual({ editors: [] });
@@ -606,6 +607,24 @@ describe("instance API", () => {
       enabled: true,
     });
     expect(unknown.status).toBe(404);
+  });
+
+  it("distinguishes an explicit enablement override from inheritance", async () => {
+    const api = await login(await boot());
+    const space = await setUpSpace(api);
+    const org = space.split("/spaces/")[0] ?? "";
+    await api.json("PUT", `${org}/plugins`, {
+      plugin: "@test/browser",
+      enabled: true,
+    });
+    const explicit = await api.json<{
+      plugins: { override: boolean | null }[];
+    }>("PUT", `${space}/plugins`, { plugin: "@test/browser", enabled: true });
+    expect(explicit.plugins[0]?.override).toBe(true);
+    const inherited = await api.json<{
+      plugins: { override: boolean | null }[];
+    }>("PUT", `${space}/plugins`, { plugin: "@test/browser", enabled: null });
+    expect(inherited.plugins[0]?.override).toBeNull();
   });
 
   it("lists editor entries of the plugins enabled in an organization", async () => {

@@ -63,6 +63,9 @@ beforeEach(() => {
     toasts: createToastStore(),
   };
   siteChanges = 0;
+  dom.route("GET", "/api/orgs/o1/spaces/s1/site", () => ({
+    body: { site: null, canPublish: true, head: "rev1" },
+  }));
   dom.route("GET", "/api/orgs/o1/spaces/s1/members", () => ({
     body: { members: [] },
   }));
@@ -99,6 +102,47 @@ const siteSection = () => {
 };
 
 describe("SpaceSettings", () => {
+  it("disables first publication before the space has a main revision", async () => {
+    await render({ site: null, canPublish: true, head: null });
+    expect(dom.button("Publish")?.disabled).toBe(true);
+  });
+
+  it("reuses a created site when the first publication fails", async () => {
+    let creates = 0;
+    let publishes = 0;
+    dom.route("GET", "/api/orgs/o1/spaces/s1/site", () => ({
+      body: {
+        site: creates > 0 ? { id: "site1" } : null,
+        canPublish: true,
+        head: "rev1",
+      },
+    }));
+    dom.route("POST", "/api/orgs/o1/sites", () =>
+      ++creates === 1
+        ? { status: 201, body: { site: { id: "site1" } } }
+        : {
+            status: 409,
+            body: { code: "sites/slug-taken", message: "Address taken" },
+          },
+    );
+    dom.route("POST", `${SITE}/publications`, () =>
+      ++publishes === 1
+        ? {
+            status: 503,
+            body: { code: "sites/build-failed", message: "Build failed" },
+          }
+        : { status: 201, body: {} },
+    );
+    await render({ site: null, canPublish: true, head: "rev1" });
+    const publish = await dom.waitFor(() => dom.button("Publish"));
+    await dom.click(publish);
+    await dom.waitFor(() => dom.text().includes("Build failed"));
+    await dom.click(publish);
+    await dom.waitFor(() => siteChanges === 1);
+    expect(creates).toBe(1);
+    expect(publishes).toBe(2);
+  });
+
   it("names the live site in words and lists history newest first", async () => {
     vi.spyOn(Date, "now").mockReturnValue(new Date(2026, 10, 9, 12).getTime());
     await render(status());

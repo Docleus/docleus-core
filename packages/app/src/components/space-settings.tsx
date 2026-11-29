@@ -227,7 +227,7 @@ function SiteSection(props: {
           <button
             type="button"
             className="btn is-primary"
-            disabled={!status.canPublish}
+            disabled={!status.canPublish || status.head === null}
             onClick={() =>
               void run(
                 () =>

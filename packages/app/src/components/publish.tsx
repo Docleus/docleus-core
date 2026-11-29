@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../lib/api.ts";
+import { ApiError, api } from "../lib/api.ts";
 import { fullTime, relativeTime, type Site } from "@docleus/sdk";
 import { plural } from "../lib/format.ts";
 import { useHost } from "../lib/host.tsx";
@@ -60,22 +60,33 @@ export async function publishSite(orgId: string, siteId: string) {
   await api("POST", `/api/orgs/${orgId}/sites/${siteId}/publications`);
 }
 
-/** Creates the site of a space (the space at its root) and publishes it. */
+/** Reuses or creates the site of a space and publishes it, retaining creation across retries. */
 export async function createAndPublish(input: {
   orgId: string;
   spaceId: string;
   slug: string;
   name: string;
 }): Promise<void> {
-  const { site } = await api<{ site: Site }>(
-    "POST",
-    `/api/orgs/${input.orgId}/sites`,
-    {
-      slug: input.slug,
-      name: input.name,
-      spaces: [{ spaceId: input.spaceId, path: "" }],
-    },
+  const status = await api<SiteStatus>(
+    "GET",
+    `/api/orgs/${input.orgId}/spaces/${input.spaceId}/site`,
   );
+  if (status.head === null) {
+    throw new ApiError(
+      409,
+      "sites/space-empty",
+      "Save or merge a page before publishing this space",
+    );
+  }
+  const site =
+    status.site ??
+    (
+      await api<{ site: Site }>("POST", `/api/orgs/${input.orgId}/sites`, {
+        slug: input.slug,
+        name: input.name,
+        spaces: [{ spaceId: input.spaceId, path: "" }],
+      })
+    ).site;
   await publishSite(input.orgId, site.id);
 }
 
@@ -102,7 +113,10 @@ export function SiteControls(props: {
   if (!site && !status.canPublish) return null;
   const ahead = isAhead(status);
   const pending = status.pending ?? [];
-  const showPublish = status.canPublish && (site ? ahead : props.hasPages);
+  const showPublish =
+    status.canPublish &&
+    status.head !== null &&
+    (site ? ahead : props.hasPages);
   const open = (event: { currentTarget: EventTarget; type: string }) =>
     popover.show(anchorOf(event), undefined);
 
@@ -153,6 +167,7 @@ export function SiteControls(props: {
         ) : (
           <FirstPublish
             {...props}
+            hasPages={props.hasPages && status.head !== null}
             anchor={popover.open.anchor}
             onClose={popover.close}
           />
@@ -211,7 +226,7 @@ function SitePopover(props: {
             <button
               type="button"
               className="btn is-primary"
-              disabled={isCurrent || isBusy}
+              disabled={isCurrent || isBusy || status.head === null}
               onClick={() => void publish()}
             >
               {isBusy ? "Publishing…" : "Publish now"}
@@ -288,6 +303,7 @@ function FirstPublish(props: {
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const publish = async () => {
+    if (!props.hasPages || slug === "" || isBusy) return;
     setIsBusy(true);
     setError(undefined);
     try {

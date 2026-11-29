@@ -185,7 +185,44 @@ export function registerSitesApi(ctx: Context): void {
       const publications = await ctx.sites.listPublications(site.id);
       const live = publications.find((each) => each.id === site.active);
       const liveRevision = live?.revisions[space.id];
-      const pending = await pendingPages(liveRevision, head);
+      const spaces = await ctx.content.listSpaces(space.orgId);
+      const spaceNames = new Map(spaces.map((each) => [each.id, each.name]));
+      const heads = await ctx.content.heads(
+        site.spaces.map((each) => each.spaceId),
+      );
+      const hasChanges =
+        !live ||
+        site.spaces.some(
+          (each, index) => heads[index]?.id !== live.revisions[each.spaceId],
+        ) ||
+        JSON.stringify(site.spaces) !== JSON.stringify(live.config.spaces);
+      const pending = [];
+      for (const [index, each] of site.spaces.entries()) {
+        if (
+          !canPublish &&
+          !(await ctx.authz.can(context.actor, "read", {
+            kind: "space",
+            orgId: space.orgId,
+            spaceId: each.spaceId,
+          }))
+        )
+          continue;
+        const pages = await pendingPages(
+          live?.revisions[each.spaceId],
+          heads[index],
+        );
+        pending.push(
+          ...pages.map((page) =>
+            each.spaceId === space.id
+              ? page
+              : {
+                  ...page,
+                  spaceId: each.spaceId,
+                  spaceName: spaceNames.get(each.spaceId) ?? each.spaceId,
+                },
+          ),
+        );
+      }
       const names = new Map<string, string>();
       for (const publication of publications) {
         if (publication.by === undefined || names.has(publication.by)) continue;
@@ -199,6 +236,7 @@ export function registerSitesApi(ctx: Context): void {
         },
         canPublish,
         head: head?.id ?? null,
+        hasChanges,
         live: live
           ? {
               publication: live.id,

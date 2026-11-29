@@ -243,7 +243,7 @@ Save feedback belongs to the current page and branch. Done waits for successful 
 - `relativeTime` and `fullTime` from `@docleus/sdk` are the one way to show when something happened (`3 hours ago`, `Yesterday`, `Oct 28`; the exact moment on hover), so the host and plugins read the same.
 - `ctx.editor` is provided by docleus-plugin-editor. Its interfaces live in the SDK, with `toEditorDocument` and `fromEditorDocument`, which map block trees to ProseMirror JSON and back. Blocks without an editor type become passthrough nodes that keep the original block.
 
-Saving a page sends `PUT /api/orgs/<org>/spaces/<space>/pages/<page>/body` with the base revision and the editor document; the server converts it to a block tree, keeps unchanged blocks as they were, and commits a new revision on the branch. The save is refused as stale (409 `api/stale-head`) only when the page's body changed since the base revision; edits elsewhere in the space and renames or moves of the page do not block it.
+Saving a page sends `PUT /api/orgs/<org>/spaces/<space>/pages/<page>/body` with the base revision and the editor document; the server converts it to a block tree, keeps unchanged blocks as they were, and commits a new revision on the branch. Title saves and automatic draft navigation retain the base revision of the body still displayed in the editor. The save is refused as stale (409 `api/stale-head`) only when the page's body changed since the base revision; edits elsewhere in the space and renames or moves of the page do not block it.
 
 ## Community
 

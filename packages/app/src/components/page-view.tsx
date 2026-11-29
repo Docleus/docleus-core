@@ -159,11 +159,14 @@ export function PageView(props: {
     if (movedTo.current !== seed.key) movedTo.current = undefined;
   }, [seed]);
   useEffect(() => {
-    // The head a moving save got back is newer than the branch's reload.
+    // Retaining the editor also retains the revision of its displayed body.
     if (page.data && head.current?.key !== page.data.key) {
-      head.current = { key: page.data.key, head: page.data.head };
+      head.current = {
+        key: page.data.key,
+        head: isMoved && head.current ? head.current.head : page.data.head,
+      };
     }
-  }, [page.data, head]);
+  }, [page.data, head, isMoved]);
 
   const save = useCallback(
     (document: unknown) =>
@@ -187,12 +190,7 @@ export function PageView(props: {
           const savedKey = headKey(target, pageId);
           if (head.current?.key !== savedKey && activeHead.current === head)
             movedTo.current = savedKey;
-          const result = await api<{ head: string }>(
-            "PATCH",
-            withBranch(path, target),
-            { title },
-          );
-          head.current = { key: savedKey, head: result.head };
+          await api("PATCH", withBranch(path, target), { title });
           props.onRenamed();
         })
         .catch((error: unknown) => {

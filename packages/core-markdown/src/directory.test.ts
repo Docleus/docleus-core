@@ -12,6 +12,30 @@ const shape = (result: DirectoryImport): unknown =>
     order,
   }));
 
+it.each([false, true])(
+  "preserves a nested SUMMARY.md page (root summary: %s)",
+  (hasSummary) => {
+    const files = {
+      "README.md": "# Home\n",
+      "reference/SUMMARY.md": "# Reference\n\nKeep this page.\n",
+      ...(hasSummary && {
+        [SUMMARY_FILE]:
+          "* [Home](README.md)\n* [Reference](reference/SUMMARY.md)\n",
+      }),
+    };
+    const imported = markdown.importDirectory(files);
+    expect(imported.entries.map((entry) => entry.path)).toContain(
+      "reference/SUMMARY.md",
+    );
+    expect(imported.warnings).toEqual([]);
+    const exported = markdown.exportDirectory(imported);
+    expect(exported["reference/SUMMARY.md"]).toBe(
+      files["reference/SUMMARY.md"],
+    );
+    expect(shape(markdown.importDirectory(exported))).toEqual(shape(imported));
+  },
+);
+
 describe("importDirectory with SUMMARY.md", () => {
   it.each(["100%.md", "guide%zz.md", "%FF.md"])(
     "imports a literal percent path %s",

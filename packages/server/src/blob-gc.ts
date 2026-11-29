@@ -38,6 +38,13 @@ const migrations: readonly Migration[] = [
         .execute();
     },
   },
+  {
+    id: "0002-atomic-scheduling",
+    async up(db) {
+      // Older schedulers could persist a due time without its queued job.
+      await (db as unknown as Db).deleteFrom("blob_gc_schedule").execute();
+    },
+  },
 ];
 
 const PayloadSchema = z.strictObject({ runAt: z.number().int() });
@@ -155,7 +162,10 @@ export function registerBlobCollector(
   const now = options.now ?? Date.now;
   const logger = ctx.logger("blobs");
   const storage = ctx.storage;
-  const ready = storage.migrate(OWNER, migrations);
+  const ready = Promise.all([
+    storage.migrate(OWNER, migrations),
+    ctx.jobs.stats(),
+  ]);
   const db = storage.db as unknown as Db;
   let isStopped = false;
 
@@ -171,26 +181,33 @@ export function registerBlobCollector(
   /** Moves the schedule from `from` to `to`; false when another process moved it first. */
   async function advance(from: number | undefined, to: number) {
     if (from === undefined) {
-      await db
+      const inserted = await db
         .insertInto("blob_gc_schedule")
         .values({ key: KEY, run_at: to })
         .onConflict((oc) => oc.column("key").doNothing())
-        .execute();
-    } else {
-      await db
-        .updateTable("blob_gc_schedule")
-        .set({ run_at: to })
-        .where("key", "=", KEY)
-        .where("run_at", "=", from)
-        .execute();
+        .returning("key")
+        .executeTakeFirst();
+      return inserted !== undefined;
     }
-    // Read back rather than counting affected rows, which the SQLite
-    // adapter does not report.
-    return (await scheduledAt()) === to;
+    const updated = await db
+      .updateTable("blob_gc_schedule")
+      .set({ run_at: to })
+      .where("key", "=", KEY)
+      .where("run_at", "=", from)
+      .returning("key")
+      .executeTakeFirst();
+    return updated !== undefined;
   }
 
-  async function enqueue(runAt: number): Promise<void> {
-    await ctx.jobs.enqueue(BLOB_GC_JOB, { runAt }, { runAt, maxAttempts: 1 });
+  async function schedule(
+    from: number | undefined,
+    runAt: number,
+  ): Promise<boolean> {
+    return storage.transaction(async () => {
+      if (!(await advance(from, runAt))) return false;
+      await ctx.jobs.enqueue(BLOB_GC_JOB, { runAt }, { runAt });
+      return true;
+    });
   }
 
   async function ensureScheduled(): Promise<void> {
@@ -198,8 +215,7 @@ export function registerBlobCollector(
     const current = await scheduledAt();
     // A due time less than an interval in the past still has its job queued.
     if (current !== undefined && current > now() - intervalMs) return;
-    const runAt = now() + FIRST_RUN_DELAY_MS;
-    if (await advance(current, runAt)) await enqueue(runAt);
+    await schedule(current, now() + FIRST_RUN_DELAY_MS);
   }
 
   ctx.jobs.handle(BLOB_GC_JOB, async (job) => {
@@ -213,8 +229,7 @@ export function registerBlobCollector(
     await ready;
     const next = now() + intervalMs;
     // A duplicate of the chain loses here and ends.
-    if (!(await advance(payload.data.runAt, next))) return;
-    await enqueue(next);
+    if (!(await schedule(payload.data.runAt, next))) return;
     const result = await collectBlobs(ctx, {
       graceMs,
       now,

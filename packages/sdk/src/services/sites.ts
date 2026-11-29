@@ -104,6 +104,23 @@ export interface Publication {
 /** The content-log type written when a site starts serving a publication. */
 export const SITE_PUBLISHED = "site/published";
 
+/**
+ * Content-log type appended in the transaction that removes a site.
+ *
+ * @mode emit
+ * @stability experimental
+ */
+export const SITE_DELETED = "site/deleted";
+
+/**
+ * Payload of a {@link SITE_DELETED} log entry.
+ *
+ * @stability experimental
+ */
+export interface SiteDeleted {
+  readonly siteId: string;
+}
+
 /** Payload of a {@link SITE_PUBLISHED} log entry. */
 export interface SitePublished {
   readonly siteId: string;
@@ -134,7 +151,7 @@ export interface SitesService {
   get(id: string): Promise<Site | undefined>;
   list(orgId: string): Promise<Site[]>;
   update(id: string, input: UpdateSiteInput): Promise<Site>;
-  /** Deletes the site and its publication records; blob garbage collection removes its artifacts later. */
+  /** Deletes the site and its publications and appends {@link SITE_DELETED} atomically. Blob collection removes its artifacts later. */
   remove(id: string): Promise<void>;
   /** `host` may carry a port and any case. */
   findByDomain(host: string): Promise<Site | undefined>;

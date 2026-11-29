@@ -143,6 +143,8 @@ Instance admins install plugins at runtime through the Plugins tab of the instan
 
 Organization and space plugin controls display failed saves and allow retrying. Controls wait for a pending write before accepting another change.
 
+Changing organization plugin enablement reloads its frontend registrations immediately, including plugin settings pages and search providers.
+
 If recording an installation or uninstall in the database fails, the previous
 runtime plugins and deployment config are restored before staged files are
 removed. A failed replacement keeps the previous version's files. A failed

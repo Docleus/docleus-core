@@ -12,6 +12,30 @@ const shape = (result: DirectoryImport): unknown =>
     order,
   }));
 
+it.each([false, true])(
+  "preserves a nested SUMMARY.md page (root summary: %s)",
+  (hasSummary) => {
+    const files = {
+      "README.md": "# Home\n",
+      "reference/SUMMARY.md": "# Reference\n\nKeep this page.\n",
+      ...(hasSummary && {
+        [SUMMARY_FILE]:
+          "* [Home](README.md)\n* [Reference](reference/SUMMARY.md)\n",
+      }),
+    };
+    const imported = markdown.importDirectory(files);
+    expect(imported.entries.map((entry) => entry.path)).toContain(
+      "reference/SUMMARY.md",
+    );
+    expect(imported.warnings).toEqual([]);
+    const exported = markdown.exportDirectory(imported);
+    expect(exported["reference/SUMMARY.md"]).toBe(
+      files["reference/SUMMARY.md"],
+    );
+    expect(shape(markdown.importDirectory(exported))).toEqual(shape(imported));
+  },
+);
+
 describe("importDirectory with SUMMARY.md", () => {
   it.each(["100%.md", "guide%zz.md", "%FF.md"])(
     "imports a literal percent path %s",
@@ -70,6 +94,25 @@ describe("importDirectory with SUMMARY.md", () => {
 });
 
 describe("importDirectory without SUMMARY.md", () => {
+  it.each([
+    ["```sh\n# Shell comment\n```\n\n# Installation\n", "Installation"],
+    [
+      "---\nexample: |\n  # Frontmatter text\n---\n# Installation\n",
+      "Installation",
+    ],
+    ["# C#\n", "C#"],
+    ["# Guide ###\n", "Guide"],
+    ["Installation\n============\n", "Installation"],
+    [
+      "# **Use** `C#` and [links](https://example.test) &amp; text\n",
+      "Use C# and links & text",
+    ],
+  ])("derives the title from a parsed heading in %j", (source, title) => {
+    expect(
+      markdown.importDirectory({ "guide.md": source }).entries[0]?.title,
+    ).toBe(title);
+  });
+
   it("nests files under their subdirectory's README and orders by frontmatter, then README, then name", () => {
     const result = markdown.importDirectory({
       "README.md": "Home.\n",

@@ -257,11 +257,13 @@ export function registerContentApi(ctx: Context): void {
       );
       const visible = all.filter((_, index) => isVisible[index]);
       const heads = await ctx.content.heads(visible.map((space) => space.id));
-      const published = new Set(
-        (await ctx.sites.list(orgId))
-          .filter((site) => site.active !== undefined)
-          .flatMap((site) => site.spaces.map((space) => space.spaceId)),
-      );
+      const published = new Set<string>();
+      for (const site of await ctx.sites.list(orgId)) {
+        if (site.active === undefined) continue;
+        const publication = await ctx.sites.getPublication(site.active);
+        for (const id of Object.keys(publication?.revisions ?? {}))
+          published.add(id);
+      }
       const spaces = visible.map((space, index) => {
         const head = heads[index];
         return {

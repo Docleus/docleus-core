@@ -1,4 +1,4 @@
-import { Context } from "@docleus/sdk";
+import { Context, definePlugin } from "@docleus/sdk";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HostContext, type Host } from "../lib/host.tsx";
@@ -12,6 +12,7 @@ import {
 import { App } from "./app.tsx";
 import { createToastStore } from "../lib/toasts.ts";
 import { navigate } from "../lib/router.ts";
+import { createPluginLoader } from "../lib/plugin-loader.ts";
 
 const ADMIN = {
   user: { id: "u1", email: "ada@example.com", name: "Ada", hasPassword: true },
@@ -285,6 +286,57 @@ describe("App", () => {
       ),
     );
     expect(applied).toEqual([editors]);
+  });
+
+  it("reloads organization plugin registrations after changing enablement", async () => {
+    visit("/orgs/o1/settings/plugins");
+    const root = new Context();
+    const ui = createUiService(root);
+    root.provide("ui", ui);
+    const loader = createPluginLoader(root, async () => ({
+      plugin: definePlugin({
+        name: "acme.plugin",
+        apply(ctx) {
+          ctx.ui.registerSettingsPage({
+            id: "acme-settings",
+            label: "Acme settings",
+            scopes: ["org"],
+            component: () => <p>Acme configuration</p>,
+          });
+        },
+      }),
+    }));
+    let isEnabled = false;
+    const editors = [{ name: "acme.plugin", url: "/acme.js" }];
+    dom.route("GET", "/api/me", () => ({ body: ADMIN }));
+    dom.route("GET", "/api/orgs/o1", () => ({
+      body: { org: { id: "o1", slug: "acme", name: "Acme" } },
+    }));
+    dom.route("GET", "/api/orgs/o1/frontend", () => ({
+      body: { editors: isEnabled ? editors : [] },
+    }));
+    dom.route("GET", "/api/orgs/o1/plugins", () => ({
+      body: {
+        plugins: [
+          { name: "acme.plugin", version: "0.0.1", enabled: isEnabled },
+        ],
+      },
+    }));
+    dom.route("PUT", "/api/orgs/o1/plugins", ({ body }) => {
+      isEnabled = (body as { enabled: boolean }).enabled;
+      return { body: {} };
+    });
+    await dom.render(
+      <HostContext value={{ root, ui, loader, toasts: createToastStore() }}>
+        <App />
+      </HostContext>,
+    );
+    await dom.click(await dom.waitFor(() => dom.button("On")));
+    await dom.waitFor(() => tabs().includes("Acme settings"));
+    expect(loader.urls).toEqual(["/acme.js"]);
+    await dom.click(await dom.waitFor(() => dom.button("Off")));
+    await dom.waitFor(() => !tabs().includes("Acme settings"));
+    expect(loader.urls).toEqual([]);
   });
 
   it("says when no plugin provides the app", async () => {

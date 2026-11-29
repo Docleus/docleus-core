@@ -5,6 +5,7 @@ import { useMe } from "../lib/auth.tsx";
 import { asComponent, useHost, useUiVersion } from "../lib/host.tsx";
 import { navigate } from "../lib/router.ts";
 import { useLoad } from "../lib/use-load.ts";
+import { usePlugins } from "../lib/use-plugins.ts";
 import { ErrorView } from "./error-view.tsx";
 import { Frame, SideLabel, frontendOf } from "./frame.tsx";
 import { InstancePlugins } from "./instance-plugins.tsx";
@@ -243,6 +244,7 @@ export function SettingsLayout(props: {
   useUiVersion();
   const me = useMe();
   const { orgId } = props;
+  const frontend = usePlugins(frontendOf(orgId));
   const org = useLoad(`settings/org/${orgId ?? ""}`, () =>
     orgId === undefined
       ? Promise.resolve(undefined)
@@ -306,7 +308,10 @@ export function SettingsLayout(props: {
               Admins install new plugins under Instance › Installed plugins.
             </p>
             <Section title="Available in this instance">
-              <PluginSettings scope={{ kind: "org", orgId }} />
+              <PluginSettings
+                scope={{ kind: "org", orgId }}
+                onChange={frontend.reload}
+              />
             </Section>
           </>
         ),
@@ -417,11 +422,7 @@ export function SettingsLayout(props: {
     </nav>
   );
   return (
-    <Frame
-      {...(orgId !== undefined && { orgId })}
-      frontend={frontendOf(orgId)}
-      nav={nav}
-    >
+    <Frame {...(orgId !== undefined && { orgId })} nav={nav}>
       <div className="settings" key={current?.id}>
         {org.error !== undefined && <ErrorView error={org.error} />}
         {current ? (

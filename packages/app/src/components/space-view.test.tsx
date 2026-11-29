@@ -197,6 +197,54 @@ afterEach(async () => {
 });
 
 describe("SpaceView on a branch", () => {
+  it.each(["main", "cr/1", "automatic"])(
+    "retains the displayed body's base after a title save on %s",
+    async (source) => {
+      const isAutomatic = source === "automatic";
+      const target = source === "main" ? "" : `?${CR}`;
+      visit(`/orgs/o1/spaces/s1/pages/p1?${source === "cr/1" ? CR : "edit=1"}`);
+      dom.route("PATCH", `${PAGE}${target}`, () => ({
+        body: { head: "another-author-and-title" },
+      }));
+      const bases: unknown[] = [];
+      dom.route("PUT", `${PAGE}/body${target}`, (call) => {
+        const base = (call.body as { base: unknown }).base;
+        bases.push(base);
+        return base === "r1"
+          ? {
+              status: 409,
+              body: { code: "api/stale-head", message: "Body changed" },
+            }
+          : { body: { head: "overwritten" } };
+      });
+      await renderApp();
+      await dom.waitFor(() => output("Editor mount") === "1");
+      if (isAutomatic) ui.registerEditBranch(async () => "cr/1");
+      routeSpace(
+        source === "main" ? "main" : "cr/1",
+        target.slice(1),
+        "another-author",
+      );
+      const title = await dom.waitFor(() =>
+        dom.container.querySelector<HTMLElement>("h1.title"),
+      );
+      await act(async () => {
+        title.textContent = "Renamed";
+        title.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      await dom.waitFor(() => callsTo("PATCH").length === 1);
+      if (isAutomatic)
+        await dom.waitFor(() => output("Editor branch") === "cr/1");
+      await clickButton("Save one");
+      await dom.waitFor(() => output("Save status") !== "");
+      expect(bases).toEqual(["r1"]);
+      expect(output("Save status")).toBe("failed Body changed");
+      expect(output("Editor mount")).toBe("1");
+    },
+  );
+
   it("retains the current editor when renaming another page through the tree", async () => {
     visit("/orgs/o1/spaces/s1/pages/p2?edit=1");
     for (const suffix of ["", `?${CR}`])

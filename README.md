@@ -189,6 +189,8 @@ Failed sign-ins are counted in the database, per account and address, so every w
 
 Only a directory import's root `SUMMARY.md` is reserved for navigation. Nested files with that name remain ordinary pages and survive export and reimport. Page titles fall back to the first parsed Markdown heading, preserving literal hashes and ignoring fenced code and frontmatter.
 
+Frontend plugin lists apply only while their space visit is current, so a delayed response from another space cannot unload the current editor.
+
 ## Branches and merge
 
 Every space has a `main` branch; `ctx.content.createBranch` starts another one at a `main` revision, which it records as the branch's `base`. `commit` and `head` take an optional `branch` (default `main`), and revisions record their branch, their author and, for merges, the merged branch head. A commit with `rebase: <main revision>` moves a branch's base in the same transaction. Sites, search and other projections read `main` only.

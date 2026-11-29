@@ -244,6 +244,10 @@ Organization overviews derive publication status from active publication snapsho
 
 `@docleus/app` provides routing, login, organizations and spaces, the page tree, settings pages, and `ctx.ui` for plugin `editor` entries. It loads the `editor` entry of every plugin enabled for the current space (`GET /api/orgs/<org>/spaces/<space>/frontend`); organization pages (home, settings) load those enabled in the organization (`GET /api/orgs/<org>/frontend`), and the organization list and account page those of every installed plugin. Full-page apps under `/apps` belong to no space, so opening one loads the `editor` entry of every installed plugin (`GET /api/frontend`, signed-in users only) before it looks up the app; each app's API checks access and enablement itself.
 
+Switching organizations resets the settings view, including pending forms and loaded members, so actions always use the organization currently shown.
+
+Opening another invitation resets the acceptance and signup forms until its organization, role and email have loaded.
+
 - The host serves an import map with `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, and `@docleus/sdk`. Plugin builds keep these external.
 - A manifest's `exposes` adds a plugin's own modules to the import map. Each specifier has one owner; a duplicate or a host specifier refuses boot (`plugin/expose-conflict`).
 - `ctx.ui.registerSlot` fills a slot (`page.editor`, `page.header`, `page.footer`, `sidebar`, `space.bar`, `space.panel`, `space.view`, `org.home`); `registerSettingsPage` and `registerApp` add settings pages and full-page apps under `/apps/<path>`; `ctx.ui.request` calls the instance API as the signed-in user. `registerCommand` and `registerSearch` add entries to the command palette (⌘K), and `notify` shows a toast.

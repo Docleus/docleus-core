@@ -85,7 +85,11 @@ function Routes(props: { path: string; onMeChange(): void }) {
   }
   if ((params = matchPath("/orgs/:orgId/settings/*", path))) {
     return (
-      <SettingsLayout orgId={params.orgId ?? ""} section={params["*"] ?? ""} />
+      <SettingsLayout
+        key={params.orgId}
+        orgId={params.orgId ?? ""}
+        section={params["*"] ?? ""}
+      />
     );
   }
   if ((params = matchPath("/orgs/:orgId", path))) {
@@ -146,6 +150,9 @@ export function App() {
   if (path === "/login") return <Login />;
   if (path === "/setup") return <Setup />;
   const invitation = matchPath("/invitations/:token", path);
-  if (invitation) return <InvitationView token={invitation.token ?? ""} />;
+  if (invitation)
+    return (
+      <InvitationView key={invitation.token} token={invitation.token ?? ""} />
+    );
   return <SignedIn path={path} />;
 }

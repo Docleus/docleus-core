@@ -12,6 +12,7 @@ import {
 } from "@docleus/sdk";
 import { testStorageLocation } from "@docleus/testing";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Kysely } from "kysely";
 import {
   BLOB_GC_JOB,
   DEFAULT_BLOB_GC_GRACE_MS,
@@ -49,6 +50,7 @@ async function boot(
     readonly database?: string;
     readonly blobsDir?: string;
     readonly blobs?: (dir: string, storage: StorageService) => BlobsService;
+    readonly retryBaseDelayMs?: number;
   } = {},
 ): Promise<Harness> {
   const blobsDir = options.blobsDir ?? (await tempDir());
@@ -69,7 +71,13 @@ async function boot(
     await root.plugin({
       name: "jobs",
       inject: ["storage"],
-      apply: (ctx: Context) => void ctx.provide("jobs", createJobsService(ctx)),
+      apply: (ctx: Context) =>
+        void ctx.provide(
+          "jobs",
+          createJobsService(ctx, {
+            retryBaseDelayMs: options.retryBaseDelayMs,
+          }),
+        ),
     }),
   );
   return {
@@ -226,23 +234,93 @@ async function sharedDatabase(): Promise<string> {
 async function collector(
   harness: Harness,
   options: BlobCollectorOptions,
-): Promise<void> {
-  fibers.push(
-    await harness.root.plugin({
-      name: "collector",
-      inject: ["storage", "blobs", "jobs"],
-      apply: (ctx: Context) => registerBlobCollector(ctx, options),
-    }),
-  );
+): Promise<Fiber> {
+  const fiber = await harness.root.plugin({
+    name: "collector",
+    inject: ["storage", "blobs", "jobs"],
+    apply: (ctx: Context) => registerBlobCollector(ctx, options),
+  });
+  fibers.push(fiber);
   // Let the schedule settle.
   await harness.root.storage.transaction(async () => undefined);
   for (let i = 0; i < 20; i += 1) {
-    if ((await harness.root.jobs.stats()).pending > 0) return;
+    if ((await harness.root.jobs.stats()).pending > 0) return fiber;
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+  return fiber;
 }
 
 describe("registerBlobCollector", () => {
+  it("retries a run whose successor could not be enqueued", async () => {
+    const harness = await boot({ retryBaseDelayMs: 0 });
+    const orphan = await harness.put("unreferenced", 3 * DAY);
+    await collector(harness, { now: () => Date.now() - 11 * 60 * 1000 });
+    const schema = harness.root.storage.db.schema;
+    await schema
+      .createIndex("fail_gc_enqueue")
+      .on("jobs")
+      .column("type")
+      .unique()
+      .execute();
+    expect(await harness.root.jobs.runOnce()).toBe(1);
+    expect(await harness.root.jobs.stats()).toMatchObject({
+      pending: 1,
+      dead: 0,
+    });
+    await schema.dropIndex("fail_gc_enqueue").execute();
+    expect(await harness.root.jobs.runOnce()).toBe(1);
+    expect(await harness.root.jobs.stats()).toMatchObject({
+      pending: 1,
+      done: 1,
+      dead: 0,
+    });
+    expect(await harness.root.blobs.get(orphan)).toBeUndefined();
+  });
+
+  it("recovers a legacy schedule whose job was never enqueued", async () => {
+    const harness = await boot();
+    await harness.root.storage.migrate("@docleus/server/blob-gc", [
+      {
+        id: "0001-blob-gc-schedule",
+        async up(db) {
+          await db.schema
+            .createTable("blob_gc_schedule")
+            .addColumn("key", "text", (column) => column.primaryKey())
+            .addColumn("run_at", "integer", (column) => column.notNull())
+            .execute();
+        },
+      },
+    ]);
+    const db = harness.root.storage.db as unknown as Kysely<{
+      blob_gc_schedule: { key: string; run_at: number };
+    }>;
+    await db
+      .insertInto("blob_gc_schedule")
+      .values({ key: "blobs", run_at: Date.now() + DAY })
+      .execute();
+    await collector(harness, {});
+    expect(await harness.root.jobs.stats()).toMatchObject({ pending: 1 });
+  });
+
+  it("repairs scheduling after a failed enqueue and collector restart", async () => {
+    const harness = await boot();
+    await harness.root.jobs.stats();
+    const schema = harness.root.storage.db.schema;
+    await schema
+      .alterTable("jobs")
+      .renameColumn("payload", "unavailable_payload")
+      .execute();
+    const first = await collector(harness, {});
+    expect(await harness.root.jobs.stats()).toMatchObject({ pending: 0 });
+    await first.dispose();
+    await schema
+      .alterTable("jobs")
+      .renameColumn("unavailable_payload", "payload")
+      .execute();
+    await collector(harness, {});
+    expect(await harness.root.jobs.stats()).toMatchObject({ pending: 1 });
+  });
+
   it("keeps one scheduled run across processes sharing a database", async () => {
     const database = await sharedDatabase();
     // One at a time: two SQLite connections that migrate at once lock each other out.

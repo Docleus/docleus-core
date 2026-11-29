@@ -1,4 +1,5 @@
 import { Context } from "@docleus/sdk";
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HostContext, type Host } from "../lib/host.tsx";
 import { createUiService } from "../lib/ui-service.ts";
@@ -10,6 +11,7 @@ import {
 } from "../test-dom.tsx";
 import { App } from "./app.tsx";
 import { createToastStore } from "../lib/toasts.ts";
+import { navigate } from "../lib/router.ts";
 
 const ADMIN = {
   user: { id: "u1", email: "ada@example.com", name: "Ada", hasPassword: true },
@@ -118,6 +120,87 @@ describe("App", () => {
       "Installed plugins",
     ]);
     expect(currentTab()).toBe("Members");
+  });
+
+  it("clears organization settings when navigating to another organization", async () => {
+    visit("/orgs/o1/settings/general");
+    dom.route("GET", "/api/me", () => ({ body: ADMIN }));
+    dom.route("GET", "/api/orgs/o1", () => ({
+      body: { org: { id: "o1", slug: "alpha", name: "Alpha" } },
+    }));
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    dom.route("GET", "/api/orgs/o2", async () => {
+      await pending;
+      return { body: { org: { id: "o2", slug: "beta", name: "Beta" } } };
+    });
+    dom.route("PATCH", "/api/orgs/o2", () => ({ body: {} }));
+    await renderApp();
+    const nameField = () =>
+      dom.container.querySelector<HTMLInputElement>("#org-name");
+    const firstName = await dom.waitFor(nameField);
+    expect(firstName.value).toBe("Alpha");
+    await dom.type(firstName, "Unsaved Alpha");
+
+    await act(async () => navigate("/orgs/o2/settings/general"));
+    expect(nameField()).toBeNull();
+    expect(dom.button("Save changes")).toBeUndefined();
+    expect(dom.button("Delete Alpha…")).toBeUndefined();
+    await act(async () => release());
+    const name = await dom.waitFor(nameField);
+    expect(name.value).toBe("Beta");
+    await dom.type(name, "Updated Beta");
+    const form = dom.container.querySelector<HTMLFormElement>(
+      'form[aria-label="Organization details"]',
+    );
+    if (!form) throw new Error("expected organization settings");
+    await dom.submit(form);
+    expect(dom.calls.filter((call) => call.method === "PATCH")).toEqual([
+      expect.objectContaining({
+        path: "/api/orgs/o2",
+        body: { name: "Updated Beta", slug: "beta" },
+      }),
+    ]);
+  });
+
+  it("waits for the current invitation before allowing acceptance", async () => {
+    visit("/invitations/first");
+    dom.route("GET", "/api/me", () => ({ body: ADMIN }));
+    dom.route("GET", "/api/invitations/first", () => ({
+      body: {
+        org: { id: "o1", name: "Alpha" },
+        role: "admin",
+        email: ADMIN.user.email,
+        expiresAt: Date.now() + 60_000,
+      },
+    }));
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    dom.route("GET", "/api/invitations/second", async () => {
+      await pending;
+      return {
+        body: {
+          org: { id: "o2", name: "Beta" },
+          role: "member",
+          email: ADMIN.user.email,
+          expiresAt: Date.now() + 60_000,
+        },
+      };
+    });
+    await renderApp();
+    await dom.waitFor(() => dom.button("Accept invitation"));
+    expect(dom.text()).toContain("join Alpha as admin");
+
+    await act(async () => navigate("/invitations/second"));
+    expect(dom.button("Accept invitation")).toBeUndefined();
+    expect(dom.text()).not.toContain("join Alpha");
+    await act(async () => release());
+    await dom.waitFor(() => dom.button("Accept invitation"));
+    expect(dom.text()).toContain("join Beta as member");
   });
 
   it("serves the account page", async () => {

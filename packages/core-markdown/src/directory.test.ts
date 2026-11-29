@@ -169,6 +169,22 @@ describe("space config", () => {
 
 describe("exportDirectory", () => {
   it.each([
+    "Using *args* and &copy;",
+    "A [literal] \\ title",
+    "<tag> and &#35;",
+    "`code` _word_ ~text~",
+  ])("preserves the literal navigation title %j on reimport", (title) => {
+    const imported = markdown.importDirectory({
+      "guide.md": `---\ntitle: ${JSON.stringify(title)}\n---\nBody.\n`,
+    });
+    expect(imported.entries[0]?.title).toBe(title);
+    expect(
+      markdown.importDirectory(markdown.exportDirectory(imported)).entries[0]
+        ?.title,
+    ).toBe(title);
+  });
+
+  it.each([
     "C#.md",
     "paren).md",
     "(guide).md",

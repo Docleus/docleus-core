@@ -22,6 +22,7 @@ interface PluginInfo {
 type SpaceCard = Space & {
   readonly pageCount?: number;
   readonly editedAt?: number | null;
+  readonly isPublished?: boolean;
 };
 
 /** Name and slug fields; the slug follows the name until edited. */
@@ -323,12 +324,6 @@ export function OrgHome(props: { orgId: string }) {
   const org = useLoad(`org/${orgId}`, () =>
     api<{ org: Org; spaces: SpaceCard[] }>("GET", `/api/orgs/${orgId}`),
   );
-  const sites = useLoad(`org/${orgId}/sites`, () =>
-    api<{ sites: { spaces: { spaceId: string }[]; active?: string }[] }>(
-      "GET",
-      `/api/orgs/${orgId}/sites`,
-    ).catch(() => ({ sites: [] })),
-  );
   const home = useSlot("org.home");
   const isCreating = params.get("new") === "space";
   const openCreate = () => navigate(`${path}?new=space`);
@@ -352,11 +347,6 @@ export function OrgHome(props: { orgId: string }) {
     );
     navigate(`/orgs/${orgId}/spaces/${space.id}`);
   };
-  const liveSpaces = new Set(
-    (sites.data?.sites ?? [])
-      .filter((site) => site.active)
-      .map((site) => site.spaces[0]?.spaceId),
-  );
   let body: ReactNode = null;
   if (org.data && spaces.length === 0) {
     body = (
@@ -392,7 +382,7 @@ export function OrgHome(props: { orgId: string }) {
         </h2>
         <div className="spaces">
           {spaces.map((space, i) => {
-            const isLive = liveSpaces.has(space.id);
+            const isLive = space.isPublished === true;
             return (
               <Link
                 key={space.id}
@@ -404,7 +394,11 @@ export function OrgHome(props: { orgId: string }) {
                 <p>{space.description || "No description"}</p>
                 <span className="foot">
                   <span className={`tag ${isLive ? "is-solid" : "is-muted"}`}>
-                    {isLive ? "Live" : "Not published"}
+                    {space.isPublished === undefined
+                      ? "Status unavailable"
+                      : isLive
+                        ? "Live"
+                        : "Not published"}
                   </span>
                   {space.pageCount !== undefined && (
                     <span>{plural(space.pageCount, "page")}</span>

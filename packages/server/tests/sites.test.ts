@@ -344,6 +344,26 @@ describe("published sites", () => {
 });
 
 describe("the site of a space", () => {
+  it("shows a readable space's publication on its organization overview", async () => {
+    const instance = await boot();
+    const { admin, orgId, spaceId, sites, site } = await setUp(instance);
+    await admin.json("POST", `${sites}/${site.id}/publications`);
+    const reader = await login(instance, "viewer@example.com");
+    const user = await instance.ctx.identity.authenticate(reader.token);
+    if (!user) throw new Error("expected viewer");
+    await instance.ctx.authz.revoke(user.id, { kind: "instance" });
+    await instance.ctx.authz.grant(
+      user.id,
+      { kind: "space", orgId, spaceId },
+      "viewer",
+    );
+    const overview = await reader.json<{
+      spaces: { id: string; isPublished: boolean }[];
+    }>("GET", `/api/orgs/${orgId}`);
+    expect(overview.spaces).toMatchObject([{ id: spaceId, isPublished: true }]);
+    expect((await reader.call("GET", sites)).status).toBe(403);
+  });
+
   it("reports changes in secondary spaces and keeps their titles scoped to readers", async () => {
     const instance = await boot();
     const { admin, orgId, spaceId, site, sites } = await setUp(instance);

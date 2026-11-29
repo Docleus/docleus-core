@@ -344,6 +344,71 @@ describe("published sites", () => {
 });
 
 describe("the site of a space", () => {
+  it("reports changes in secondary spaces and keeps their titles scoped to readers", async () => {
+    const instance = await boot();
+    const { admin, orgId, spaceId, site, sites } = await setUp(instance);
+    const other = await instance.ctx.content.createSpace({
+      orgId,
+      slug: "api",
+      name: "API",
+    });
+    const first = await instance.ctx.content.commit({
+      spaceId: other.id,
+      parent: undefined,
+      put: { home: page("Private reference", 0) },
+      message: "Initial reference",
+    });
+    await instance.ctx.sites.update(site.id, {
+      spaces: [
+        { spaceId, path: "" },
+        { spaceId: other.id, path: "api" },
+      ],
+    });
+    await admin.json("POST", `${sites}/${site.id}/publications`);
+    await instance.ctx.content.commit({
+      spaceId: other.id,
+      parent: first.id,
+      put: { home: page("Updated reference", 0) },
+      message: "Update reference",
+    });
+    const statusPath = `/api/orgs/${orgId}/spaces/${spaceId}/site`;
+    const status = await admin.json<{
+      hasChanges: boolean;
+      pending: unknown[];
+    }>("GET", statusPath);
+    expect(status.hasChanges).toBe(true);
+    expect(status.pending).toEqual([
+      {
+        id: "home",
+        title: "Updated reference",
+        kind: "M",
+        spaceId: other.id,
+        spaceName: "API",
+      },
+    ]);
+    const reader = await login(instance, "reader@example.com");
+    const user =
+      await instance.ctx.identity.findUserByEmail("reader@example.com");
+    if (!user) throw new Error("expected reader");
+    await instance.ctx.authz.revoke(user.id, { kind: "instance" });
+    await instance.ctx.authz.grant(
+      user.id,
+      { kind: "space", orgId, spaceId },
+      "viewer",
+    );
+    const visible = await reader.json<{ pending: unknown[] }>(
+      "GET",
+      statusPath,
+    );
+    expect(visible.pending).toEqual([]);
+    await admin.json("POST", `${sites}/${site.id}/publications`);
+    const current = await admin.json<{ hasChanges: boolean }>(
+      "GET",
+      statusPath,
+    );
+    expect(current.hasChanges).toBe(false);
+  });
+
   it("reports the live revision and the pages main has changed since", async () => {
     const instance = await boot();
     const { admin, orgId, spaceId, site, sites } = await setUp(instance);

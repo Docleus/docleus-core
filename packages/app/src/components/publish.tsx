@@ -12,6 +12,8 @@ export interface PendingPage {
   readonly id: string;
   readonly title: string;
   readonly kind: "A" | "M" | "D";
+  readonly spaceId?: string;
+  readonly spaceName?: string;
 }
 
 export interface SiteHistoryEntry {
@@ -27,6 +29,7 @@ export interface SiteStatus {
   readonly site: (Site & { readonly url: string }) | null;
   readonly canPublish: boolean;
   readonly head: string | null;
+  readonly hasChanges?: boolean;
   readonly live?: {
     readonly publication: string;
     readonly revision: string | null;
@@ -49,6 +52,7 @@ export function useSiteStatus(
 /** Whether main has something the site does not serve. */
 export function isAhead(status: SiteStatus | undefined): boolean {
   if (!status?.site) return false;
+  if (status.hasChanges !== undefined) return status.hasChanges;
   return status.live?.revision !== status.head && status.head !== null;
 }
 
@@ -249,11 +253,14 @@ function SitePopover(props: {
             </p>
             <ul className="plist">
               {pending.slice(0, 8).map((page) => (
-                <li key={page.id}>
+                <li key={`${page.spaceId ?? ""}/${page.id}`}>
                   <span className={`chl is-${page.kind.toLowerCase()}`}>
                     {page.kind}
                   </span>
-                  <span className="ell">{page.title || "Untitled"}</span>
+                  <span className="ell">
+                    {page.spaceName && `${page.spaceName} / `}
+                    {page.title || "Untitled"}
+                  </span>
                 </li>
               ))}
             </ul>

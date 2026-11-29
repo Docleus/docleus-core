@@ -248,6 +248,8 @@ Switching organizations resets the settings view, including pending forms and lo
 
 Opening another invitation resets the acceptance and signup forms until its organization, role and email have loaded.
 
+Closing command search returns keyboard focus to its trigger when an action has not moved focus elsewhere.
+
 - The host serves an import map with `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, and `@docleus/sdk`. Plugin builds keep these external.
 - A manifest's `exposes` adds a plugin's own modules to the import map. Each specifier has one owner; a duplicate or a host specifier refuses boot (`plugin/expose-conflict`).
 - `ctx.ui.registerSlot` fills a slot (`page.editor`, `page.header`, `page.footer`, `sidebar`, `space.bar`, `space.panel`, `space.view`, `org.home`); `registerSettingsPage` and `registerApp` add settings pages and full-page apps under `/apps/<path>`; `ctx.ui.request` calls the instance API as the signed-in user. `registerCommand` and `registerSearch` add entries to the command palette (⌘K), and `notify` shows a toast.

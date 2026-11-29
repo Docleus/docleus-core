@@ -234,14 +234,13 @@ export function createSitesService(
     for (const { artifact: hash } of rows) {
       mark(hash);
       const bytes = await ctx.blobs.get(hash);
-      if (!bytes) continue;
-      let artifact: ReturnType<typeof parseArtifact>;
-      try {
-        artifact = parseArtifact(bytes, hash);
-      } catch (error) {
-        logger.warn("cannot mark the files of artifact %s: %s", hash, error);
-        continue;
+      if (!bytes) {
+        throw new DocleusError(
+          "sites/artifact-not-found",
+          `artifact ${hash} is missing from blob storage`,
+        );
       }
+      const artifact = parseArtifact(bytes, hash);
       for (const file of Object.values(artifact.files)) mark(file.hash);
     }
   });

@@ -666,6 +666,31 @@ async function marked(harness: Harness): Promise<Set<string>> {
 }
 
 describe("blob marking", () => {
+  it.each(["missing", "malformed"])(
+    "refuses collection when a retained publication's artifact is %s",
+    async (state) => {
+      const harness = await freshSites();
+      const { site } = await seed(harness, { docs: { home: page("Home", 0) } });
+      const publication = await harness.sites.publish(site.id);
+      const original = harness.root.blobs.get;
+      const read = vi
+        .spyOn(harness.root.blobs, "get")
+        .mockImplementation((hash) =>
+          hash === publication.artifact
+            ? Promise.resolve(
+                state === "missing" ? undefined : encoder.encode("{}"),
+              )
+            : original(hash),
+        );
+      await expect(marked(harness)).rejects.toThrow();
+      read.mockRestore();
+      const artifact = await harness.sites.readArtifact(publication.artifact);
+      const hashes = await marked(harness);
+      for (const file of Object.values(artifact.files))
+        expect(hashes).toContain(file.hash);
+    },
+  );
+
   it("marks the artifact and every file of each publication", async () => {
     const harness = await freshSites();
     const { site } = await seed(harness, { docs: { home: page("Home", 0) } });

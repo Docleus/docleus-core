@@ -27,6 +27,9 @@ function createBrokenInstallationsService(): InstallationsService {
     async isEnabled(plugin) {
       return enabled.has(plugin);
     },
+    async getEnabled(plugin) {
+      return enabled.has(plugin);
+    },
     async setSettings() {},
     async getSettings() {
       return undefined;
@@ -41,6 +44,18 @@ function createBrokenInstallationsService(): InstallationsService {
 }
 
 describe("a deliberately broken installations implementation", () => {
+  it("rejects effective enablement returned as a stored override", async () => {
+    const invariant = installationsConformanceSuite.invariants.find(
+      (candidate) =>
+        candidate.name ===
+        "stored enablement distinguishes an override from inheritance",
+    );
+    if (!invariant) throw new Error("expected the invariant to exist");
+    await expect(
+      Promise.resolve(invariant.check(createBrokenInstallationsService())),
+    ).rejects.toThrow();
+  });
+
   it("fails the org-scoping invariant the suite is meant to catch", async () => {
     const invariant = installationsConformanceSuite.invariants.find(
       (candidate) =>

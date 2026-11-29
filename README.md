@@ -102,6 +102,8 @@ tool.preserves(source); // an unchanged import exports byte for byte
 
 Codecs are asked in registration order, except that a codec claiming a narrower form of a node's type (`code:mermaid` for a `code` node) is asked before the others. A codec's `fromBlock` can return `context.toGeneric(block)` for a block that has no Markdown form; it prints in the generic tag syntax and reads back unchanged.
 
+`ctx.installations.getEnabled(plugin, scope)` returns the override stored at exactly that scope, or `undefined` for inheritance. `isEnabled` returns the effective value after inheritance. Space settings use the stored override to select On, Off or Same as organization.
+
 Per-org enablement is dispatcher filtering: pass `await ctx.installations.scope(scope)` as the first argument of `ctx.emit` and friends, and listeners owned by a plugin that is installed but not enabled there are skipped.
 
 ## Storage

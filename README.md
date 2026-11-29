@@ -141,6 +141,8 @@ The `docleus` repository has the Docker image, compose templates and the deploym
 
 Instance admins install plugins at runtime through the Plugins tab of the instance settings, or `POST /api/instance/plugins`, from an uploaded `npm pack` tarball, a path on the server, or `{ git, ref }` (shallow clone, built with `pnpm install --frozen-lockfile && pnpm build` when `dist/` is missing). A plugin is unpacked into `<data>/plugins/<name>@<version>/`, recorded in the deployment config as `{ name, version, source, sha256 }`, and mounted without a restart; uninstalling unmounts it the same way. Tarballs must be self-contained: server entries bundle their runtime dependencies or ship `node_modules`, and only the host modules (`@docleus/sdk` and the import map) are provided. Organizations enable installed plugins explicitly.
 
+Organization and space plugin controls display failed saves and allow retrying. Controls wait for a pending write before accepting another change.
+
 If recording an installation or uninstall in the database fails, the previous
 runtime plugins and deployment config are restored before staged files are
 removed. A failed replacement keeps the previous version's files. A failed

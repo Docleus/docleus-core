@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { act } from "react";
 import { createTestDom, type TestDom } from "../test-dom.tsx";
 import { PluginSettings } from "./plugin-settings.tsx";
 
@@ -43,3 +44,48 @@ it.each([false, true])(
     });
   },
 );
+
+it("reports a failed toggle and allows retrying the same choice", async () => {
+  const path = "/api/orgs/org/plugins";
+  let isEnabled = false;
+  dom.route("GET", path, () => ({
+    body: {
+      plugins: [{ name: "acme.plugin", version: "0.0.1", enabled: isEnabled }],
+    },
+  }));
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  dom.route("PUT", path, async () => {
+    await pending;
+    return {
+      status: 403,
+      body: {
+        code: "api/forbidden",
+        message: "Only an administrator can change plugins",
+      },
+    };
+  });
+  await dom.render(<PluginSettings scope={{ kind: "org", orgId: "org" }} />);
+  const on = await dom.waitFor(() => dom.button("On"));
+  await dom.click(on);
+  expect(on.disabled).toBe(true);
+  expect(dom.button("Off")?.disabled).toBe(true);
+  await act(async () => release());
+  const alert = await dom.waitFor(() =>
+    dom.container.querySelector('[role="alert"]'),
+  );
+  expect(alert.textContent).toContain(
+    "Only an administrator can change plugins",
+  );
+  expect(dom.button("Off")?.getAttribute("aria-pressed")).toBe("true");
+
+  dom.route("PUT", path, () => {
+    isEnabled = true;
+    return { body: {} };
+  });
+  await dom.click(on);
+  await dom.waitFor(() => on.getAttribute("aria-pressed") === "true");
+  expect(dom.container.querySelector('[role="alert"]')).toBeNull();
+});

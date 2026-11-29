@@ -50,8 +50,13 @@ function joinPath(dir: string, path: string): string {
   return parts.join("/");
 }
 
-function textOf(node: { children?: unknown[]; value?: unknown }): string {
+function textOf(node: {
+  children?: unknown[];
+  value?: unknown;
+  alt?: unknown;
+}): string {
   if (typeof node.value === "string") return node.value;
+  if (typeof node.alt === "string") return node.alt;
   return (node.children ?? [])
     .map((child) => textOf(child as { children?: unknown[]; value?: unknown }))
     .join("");

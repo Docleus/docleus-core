@@ -94,6 +94,13 @@ describe("importDirectory with SUMMARY.md", () => {
 });
 
 describe("importDirectory without SUMMARY.md", () => {
+  it("includes image alternative text in a heading title", () => {
+    expect(
+      markdown.importDirectory({ "guide.md": "# ![Docleus](logo.png) guide\n" })
+        .entries[0]?.title,
+    ).toBe("Docleus guide");
+  });
+
   it.each([
     ["```sh\n# Shell comment\n```\n\n# Installation\n", "Installation"],
     [

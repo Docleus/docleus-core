@@ -344,6 +344,43 @@ describe("published sites", () => {
 });
 
 describe("the site of a space", () => {
+  it("marks a newly configured space live only after it is published", async () => {
+    const instance = await boot();
+    const { admin, orgId, spaceId, sites, site } = await setUp(instance);
+    await admin.json("POST", `${sites}/${site.id}/publications`);
+    const other = await instance.ctx.content.createSpace({
+      orgId,
+      slug: "next",
+      name: "Next",
+    });
+    await instance.ctx.content.commit({
+      spaceId: other.id,
+      parent: undefined,
+      put: { home: page("Next", 0) },
+      message: "Initial next space",
+    });
+    await instance.ctx.sites.update(site.id, {
+      spaces: [
+        { spaceId, path: "" },
+        { spaceId: other.id, path: "next" },
+      ],
+    });
+    const overview = () =>
+      admin.json<{ spaces: { id: string; isPublished: boolean }[] }>(
+        "GET",
+        `/api/orgs/${orgId}`,
+      );
+    expect(
+      (await overview()).spaces.find((space) => space.id === other.id)
+        ?.isPublished,
+    ).toBe(false);
+    await admin.json("POST", `${sites}/${site.id}/publications`);
+    expect(
+      (await overview()).spaces.find((space) => space.id === other.id)
+        ?.isPublished,
+    ).toBe(true);
+  });
+
   it("shows a readable space's publication on its organization overview", async () => {
     const instance = await boot();
     const { admin, orgId, spaceId, sites, site } = await setUp(instance);

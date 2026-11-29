@@ -26,7 +26,9 @@ export function usePlugins(url: string | undefined): LoadedPlugins {
     let isCurrent = true;
     setError(undefined);
     api<{ editors: EditorEntry[] }>("GET", url)
-      .then((result) => loader.apply(result.editors))
+      .then((result) => {
+        if (isCurrent) return loader.apply(result.editors);
+      })
       .then(
         () => isCurrent && setLoaded(key),
         (cause: unknown) => isCurrent && setError(cause),

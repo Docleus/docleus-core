@@ -15,7 +15,6 @@ import { registerDevIdentity } from "./api/dev-identity.ts";
 import { registerMembersApi } from "./api/members.ts";
 import { registerPluginAdminApi } from "./api/plugin-admin.ts";
 import { registerPluginApi } from "./api/plugins.ts";
-import { createSerializer } from "./api/serial.ts";
 import { registerSitesApi } from "./api/sites.ts";
 import { prepareBoot } from "./backup.ts";
 import { registerBlobCollector } from "./blob-gc.ts";
@@ -266,7 +265,8 @@ async function bootInstance(
     ],
     async apply(ctx: Context) {
       await registerDeletedScopeGrants(ctx);
-      const serial = createSerializer();
+      const serial = <T>(task: () => Promise<T>) =>
+        ctx.storage.transaction(task);
       registerAuthApi(ctx, {
         isDev: options.isDev === true,
         setupToken,

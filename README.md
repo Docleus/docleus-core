@@ -181,6 +181,8 @@ On startup, the server replays deletion events from the content log before regis
 
 Failed sign-ins are counted in the database, per account and address, so every web process on one database shares the limit.
 
+Setup, invitation acceptance and membership changes use shared database transactions. Concurrent web processes retain one initial administrator and the last instance administrator or organization owner. Failed invitation grants roll back account creation and invitation consumption together, so the invitation can be retried.
+
 ## Search
 
 `ctx.search` indexes named collections of `{ spaceId, entryId, revision, title, text, path? }` documents. Block types contribute searchable text through `text(node)` on their `BlockTypeDefinition`; `ctx.blocks.text(node)` collects it for a tree. `docleus-plugin-search-db` keeps the collection `main` (the head of every space's `main`) and `site:<siteId>` (the active publication of each site) as projections, and serves `GET /api/orgs/<org>/search?q=&space=`, editor command-palette search, and site-relative `_search?q=` on published sites. Static exports have no search.

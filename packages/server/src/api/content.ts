@@ -257,12 +257,18 @@ export function registerContentApi(ctx: Context): void {
       );
       const visible = all.filter((_, index) => isVisible[index]);
       const heads = await ctx.content.heads(visible.map((space) => space.id));
+      const published = new Set(
+        (await ctx.sites.list(orgId))
+          .filter((site) => site.active !== undefined)
+          .flatMap((site) => site.spaces.map((space) => space.spaceId)),
+      );
       const spaces = visible.map((space, index) => {
         const head = heads[index];
         return {
           ...space,
           pageCount: Object.keys(head?.entries ?? {}).length,
           editedAt: head?.at ?? null,
+          isPublished: published.has(space.id),
         };
       });
       return json({ org, spaces });

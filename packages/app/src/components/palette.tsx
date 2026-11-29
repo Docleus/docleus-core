@@ -89,10 +89,16 @@ export function Palette(props: {
   );
 
   useEffect(() => {
-    input.current?.focus();
     const before = document.activeElement;
+    input.current?.focus();
     return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
+      const active = document.activeElement;
+      if (
+        (active === null || active === document.body) &&
+        before instanceof HTMLElement &&
+        before.isConnected
+      )
+        before.focus({ preventScroll: true });
     };
   }, []);
 

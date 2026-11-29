@@ -1,6 +1,6 @@
 {
   "name": "@docleus/core-jobs",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "private": true,
   "type": "module",
   "description": "Default jobs: database-backed queue.",

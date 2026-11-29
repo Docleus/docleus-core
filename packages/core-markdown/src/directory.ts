@@ -219,7 +219,7 @@ export function importDirectory(
   }
 
   const paths = Object.keys(files)
-    .filter((path) => isMarkdown(path) && baseName(path) !== SUMMARY_FILE)
+    .filter((path) => isMarkdown(path) && path !== SUMMARY_FILE)
     .toSorted();
   const documents = new Map<string, MarkdownDocument>();
   for (const path of paths) {

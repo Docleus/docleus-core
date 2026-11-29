@@ -7,6 +7,7 @@ import {
 } from "@docleus/sdk";
 import type { List, ListItem, Root } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
+import { toMarkdown } from "mdast-util-to-markdown";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { YAML_PRINT_OPTIONS, splitFrontmatter } from "./frontmatter.ts";
 
@@ -99,17 +100,35 @@ function printSummary(nodes: readonly Node[]): string {
   const lines = ["# Summary", ""];
   const walk = (level: readonly Node[], depth: number): void => {
     for (const node of level) {
-      const title = (node.title ?? node.path).replaceAll(/([[\]\\])/g, "\\$1");
-      lines.push(
-        `${"  ".repeat(depth)}* [${title}](${node.path
-          .split("/")
-          .map((segment) =>
-            encodeURIComponent(segment)
-              .replaceAll("(", "%28")
-              .replaceAll(")", "%29"),
-          )
-          .join("/")})`,
-      );
+      const url = node.path
+        .split("/")
+        .map((segment) =>
+          encodeURIComponent(segment)
+            .replaceAll("(", "%28")
+            .replaceAll(")", "%29"),
+        )
+        .join("/");
+      const link = toMarkdown({
+        type: "root",
+        children: [
+          {
+            type: "paragraph",
+            children: [
+              {
+                type: "link",
+                url,
+                children: [
+                  {
+                    type: "text",
+                    value: node.title ?? node.path,
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }).trimEnd();
+      lines.push(`${"  ".repeat(depth)}* ${link}`);
       walk(node.children, depth + 1);
     }
   };

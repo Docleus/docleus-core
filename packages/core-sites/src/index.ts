@@ -346,31 +346,33 @@ export function createSitesService(
       assertName(input.name);
       const domain =
         input.domain === undefined ? undefined : parseDomain(input.domain);
-      if (!(await ctx.content.getOrg(input.orgId))) {
-        throw new DocleusError(
-          "sites/org-not-found",
-          `org "${input.orgId}" does not exist`,
-        );
-      }
-      await assertSpacesOf(input.orgId, input.spaces);
-      const site: Site = {
-        id: uuidv7(),
-        orgId: input.orgId,
-        slug: input.slug,
-        name: input.name,
-        theme: input.theme,
-        domain,
-        spaces: input.spaces.map(({ spaceId, path }) => ({ spaceId, path })),
-        active: undefined,
-      };
       await ready;
-      try {
-        await db.insertInto("sites").values(toRow(site)).execute();
-      } catch (error) {
-        if (!isUniqueViolation(error)) throw error;
-        throw uniqueError(error, site);
-      }
-      return site;
+      return ctx.storage.transaction(async () => {
+        if (!(await ctx.content.getOrg(input.orgId))) {
+          throw new DocleusError(
+            "sites/org-not-found",
+            `org "${input.orgId}" does not exist`,
+          );
+        }
+        await assertSpacesOf(input.orgId, input.spaces);
+        const site: Site = {
+          id: uuidv7(),
+          orgId: input.orgId,
+          slug: input.slug,
+          name: input.name,
+          theme: input.theme,
+          domain,
+          spaces: input.spaces.map(({ spaceId, path }) => ({ spaceId, path })),
+          active: undefined,
+        };
+        try {
+          await db.insertInto("sites").values(toRow(site)).execute();
+        } catch (error) {
+          if (!isUniqueViolation(error)) throw error;
+          throw uniqueError(error, site);
+        }
+        return site;
+      });
     },
     get,
     async list(orgId) {

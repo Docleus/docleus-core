@@ -76,6 +76,7 @@ async function freshSites(
     readonly cache?: SiteCacheOptions;
     readonly database?: string;
     readonly beforeBlobWrite?: () => Promise<void>;
+    readonly afterSpacesRead?: () => Promise<void>;
   } = {},
 ): Promise<Harness> {
   const blobsDir = await mkdtemp(join(tmpdir(), "docleus-sites-"));
@@ -103,7 +104,15 @@ async function freshSites(
       });
       ctx.provide("installations", createInstallationsService(ctx));
       ctx.provide("blocks", createBlocksService(ctx));
-      ctx.provide("content", createContentService(ctx));
+      const content = createContentService(ctx);
+      ctx.provide("content", {
+        ...content,
+        async listSpaces(orgId: string) {
+          const spaces = await content.listSpaces(orgId);
+          await options.afterSpacesRead?.();
+          return spaces;
+        },
+      });
       ctx.provide("render", createRenderService(ctx));
       const sites = createSitesService(ctx, {
         platformVersion: "0.0.1",
@@ -717,6 +726,48 @@ describe("blob marking", () => {
 });
 
 describe("deleted spaces and orgs", () => {
+  it("does not leave a claimed domain when organization deletion overlaps site creation", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "docleus-site-create-delete-"));
+    dirs.push(dir);
+    const database = (await testStorageLocation()) ?? join(dir, "sites.db");
+    let isCreating = false;
+    let deletion: Promise<void> | undefined;
+    let deleteOwner = () => Promise.resolve();
+    const harness = await freshSites({
+      database,
+      async afterSpacesRead() {
+        if (!isCreating) return;
+        deletion = deleteOwner();
+        await Promise.race([
+          deletion,
+          new Promise<void>((resolve) => setTimeout(resolve, 50)),
+        ]);
+      },
+    });
+    const { org, spaces } = await seed(harness, {
+      docs: { home: page("Home", 0) },
+    });
+    await harness.content.catchUp("@docleus/core-sites/active");
+    const other = await freshSites({ database });
+    await other.sites.list(org.id);
+    await other.content.catchUp("@docleus/core-sites/active");
+    deleteOwner = async () => {
+      await other.content.deleteOrg(org.id);
+      await other.content.catchUp("@docleus/core-sites/active");
+    };
+    isCreating = true;
+    const site = await harness.sites.create({
+      orgId: org.id,
+      slug: "racing",
+      name: "Racing",
+      domain: "docs.example.test",
+      spaces,
+    });
+    await deletion;
+    expect(await other.sites.get(site.id)).toBeUndefined();
+    expect(await other.sites.findByDomain("docs.example.test")).toBeUndefined();
+  });
+
   it("does not retain a publication when another connection removes the site during its build", async () => {
     const dir = await mkdtemp(join(tmpdir(), "docleus-sites-shared-"));
     dirs.push(dir);

@@ -276,4 +276,4 @@ GitBook import uses CommonMark code-block boundaries before interpreting tags. L
 
 Creating spaces and deleting their organization check and update organization membership under the same storage transaction lock, preventing live spaces under a deleted organization.
 
-Organization, space and site settings updates read and write within one storage transaction. Concurrent edits to independent fields preserve both changes and emit the committed settings.
+Site creation validates its organization and spaces in the transaction that inserts it, so concurrent deletion cannot leave a site or domain claim behind. Organization, space and site settings updates read and write within one storage transaction. Concurrent edits to independent fields preserve both changes and emit the committed settings.
